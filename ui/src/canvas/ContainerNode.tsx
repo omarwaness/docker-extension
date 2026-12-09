@@ -1,27 +1,21 @@
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import {
   Box,
-  Button,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   IconButton,
   Paper,
   Stack,
   Tooltip,
   Typography,
-  useTheme,
 } from '@mui/material';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import { containerAction, ddClient, errorMessage } from '../api/docker';
+import { useContainerAction } from '../hooks/useContainerAction';
 import type { ContainerAction, ContainerInfo } from '../model/types';
+import { StatusDot } from '../panel/StatusDot';
 import { CARD_HEIGHT, CARD_WIDTH, type ContainerNode as ContainerNodeType } from './buildGraph';
 
 function publishedPorts(c: ContainerInfo): string {
@@ -33,30 +27,10 @@ function publishedPorts(c: ContainerInfo): string {
 
 function ContainerNodeComponent({ data, selected }: NodeProps<ContainerNodeType>) {
   const { container, title, name } = data;
-  const theme = useTheme();
-  const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { busy, request, dialog } = useContainerAction(container, name);
 
   const running = container.State === 'running';
-  const statusColor = running
-    ? theme.palette.success.main
-    : container.State === 'paused' || container.State === 'restarting'
-      ? theme.palette.warning.main
-      : theme.palette.grey[500];
   const ports = publishedPorts(container);
-
-  // The card is re-rendered with new data by `docker events`; no manual refresh needed.
-  const run = async (action: ContainerAction) => {
-    setConfirmDelete(false);
-    setBusy(true);
-    try {
-      await containerAction(container.Id, action);
-    } catch (err) {
-      ddClient.desktopUI.toast.error(`Failed to ${action} ${name}: ${errorMessage(err)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const actionButton = (action: ContainerAction, label: string, icon: JSX.Element) => (
     <Tooltip title={label}>
@@ -66,7 +40,10 @@ function ContainerNodeComponent({ data, selected }: NodeProps<ContainerNodeType>
           size="small"
           aria-label={label}
           disabled={busy}
-          onClick={() => (action === 'delete' ? setConfirmDelete(true) : run(action))}
+          onClick={(e) => {
+            e.stopPropagation(); // don't open the details panel
+            request(action);
+          }}
         >
           {icon}
         </IconButton>
@@ -84,13 +61,12 @@ function ContainerNodeComponent({ data, selected }: NodeProps<ContainerNodeType>
           p: 1.5,
           display: 'flex',
           flexDirection: 'column',
+          cursor: 'pointer',
           borderColor: selected ? 'primary.main' : undefined,
         }}
       >
         <Stack direction="row" alignItems="center" spacing={1}>
-          <Tooltip title={container.Status}>
-            <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: statusColor, flexShrink: 0 }} />
-          </Tooltip>
+          <StatusDot state={container.State} tooltip={container.Status} />
           <Typography variant="subtitle2" noWrap title={name}>
             {title}
           </Typography>
@@ -110,22 +86,7 @@ function ContainerNodeComponent({ data, selected }: NodeProps<ContainerNodeType>
           {actionButton('delete', 'Delete', <DeleteOutlineIcon fontSize="small" />)}
         </Stack>
       </Paper>
-
-      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)}>
-        <DialogTitle>Delete container?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            This will force-remove <strong>{name}</strong>
-            {running ? ' (it is currently running)' : ''}. Volumes are kept.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={() => run('delete')}>
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {dialog}
     </>
   );
 }

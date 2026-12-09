@@ -1,11 +1,25 @@
-import { Alert, Box, CircularProgress, IconButton, Stack, Tooltip, Typography } from '@mui/material';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Box, CircularProgress, IconButton, Slide, Stack, Tooltip, Typography } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { Canvas } from './canvas/Canvas';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useContainers } from './hooks/useContainers';
+import { PANEL_CSS_WIDTH, ServicePanel } from './panel/ServicePanel';
+import type { ContainerInfo } from './model/types';
 
 export function App() {
   const { containers, loading, error, refresh } = useContainers();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = containers.find((c) => c.Id === selectedId);
+  const closePanel = useCallback(() => setSelectedId(null), []);
+  // Keeps the panel's content on screen while it slides out after closing.
+  const lastSelected = useRef<ContainerInfo>();
+  if (selected) lastSelected.current = selected;
+
+  // The selected container was removed: close its panel.
+  useEffect(() => {
+    if (selectedId && !loading && !selected) setSelectedId(null);
+  }, [selectedId, selected, loading]);
 
   let body: JSX.Element;
   if (loading) {
@@ -21,7 +35,23 @@ export function App() {
   } else {
     body = (
       <ErrorBoundary>
-        <Canvas containers={containers} />
+        <Canvas containers={containers} selectedId={selectedId} onSelect={setSelectedId} />
+        {/* Overlays the canvas rather than shrinking it, so the canvas viewport never jumps. */}
+        <Slide direction="left" in={!!selected} mountOnEnter unmountOnExit>
+          <Box
+            sx={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              width: PANEL_CSS_WIDTH,
+              boxShadow: 8,
+              zIndex: 10,
+            }}
+          >
+            {lastSelected.current && <ServicePanel container={lastSelected.current} onClose={closePanel} />}
+          </Box>
+        </Slide>
       </ErrorBoundary>
     );
   }
@@ -54,10 +84,11 @@ export function App() {
           flexGrow: 1,
           minHeight: 0,
           display: 'flex',
+          position: 'relative',
           border: 1,
           borderColor: 'divider',
           borderRadius: 2,
-          overflow: 'hidden',
+          overflow: 'clip', // unlike hidden, can't be scrolled programmatically either
         }}
       >
         {body}
