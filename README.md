@@ -41,6 +41,15 @@ To install the extension, use `make install-extension` **or**:
 
 > If you want to automate this command, use the `-f` or `--force` flag to accept the warning message.
 
+If the extension is already installed and you have made changes, rebuild it and update it in place with `make update-extension` **or**:
+
+```shell
+  docker build -t awesome-inc/my-own-extension:latest .
+  docker extension update awesome-inc/my-own-extension:latest
+```
+
+> `docker extension install` fails if the extension is already installed, so use `update` for every install after the first one. It removes and re-installs the extension.
+
 To preview the extension in Docker Desktop, open Docker Dashboard once the installation is complete. The left-hand menu displays a new tab with the name of your extension. You can also use `docker extension ls` to see that the extension has been installed successfully.
 
 ### Frontend development
@@ -73,6 +82,29 @@ Each subsequent click on the extension tab will also open Chrome Dev Tools. To s
 ```shell
   docker extension dev reset awesome-inc/my-own-extension:latest
 ```
+
+#### Going back to the installed (built) UI
+
+When you finish frontend development, **stopping the dev server is not enough**. Docker Desktop still loads the UI from `http://localhost:3000`, so once the server stops the extension tab shows a blank page or a connection error.
+
+To switch back to the UI built into the extension image:
+
+1. Stop the dev server (`Ctrl+C` in the terminal running `pnpm run dev`).
+2. Reset the extension's dev settings:
+
+   ```shell
+     docker extension dev reset awesome-inc/my-own-extension:latest
+   ```
+
+   This one command undoes both `dev ui-source` and `dev debug`, so it also stops Chrome Dev Tools from opening.
+
+3. To make the installed extension include your latest UI changes, rebuild and update it:
+
+   ```shell
+     make update-extension
+   ```
+
+4. Close and reopen the Docker Desktop dashboard, then open your extension.
 
 ### Backend development (optional)
 
