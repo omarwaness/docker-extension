@@ -3,7 +3,7 @@ import { Alert, Box, CircularProgress, IconButton, Stack, Tab, Tabs, Tooltip, Ty
 import CloseIcon from '@mui/icons-material/Close';
 import { errorMessage, inspectContainer } from '../api/docker';
 import { COMPOSE_SERVICE_LABEL, type ContainerInfo, type ContainerInspect } from '../model/types';
-import { containerName } from '../canvas/buildGraph';
+import { containerName } from '../model/projects';
 import { OverviewTab } from './OverviewTab';
 import { LogsTab } from './LogsTab';
 import { MetricsTab } from './MetricsTab';

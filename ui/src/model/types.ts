@@ -65,3 +65,9 @@ export type LogLine = { id: number; text: string; stderr: boolean };
 
 export const COMPOSE_PROJECT_LABEL = 'com.docker.compose.project';
 export const COMPOSE_SERVICE_LABEL = 'com.docker.compose.service';
+export const COMPOSE_WORKING_DIR_LABEL = 'com.docker.compose.project.working_dir';
+export const COMPOSE_CONFIG_FILES_LABEL = 'com.docker.compose.project.config_files';
+export const DEVCONTAINER_FOLDER_LABEL = 'devcontainer.local_folder';
+export const TESTCONTAINERS_LABEL = 'org.testcontainers';
+/** Every Docker Desktop extension image carries this label, and image labels are copied onto its containers. */
+export const EXTENSION_API_LABEL = 'com.docker.desktop.extension.api.version';

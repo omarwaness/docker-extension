@@ -10,16 +10,15 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useTheme } from '@mui/material';
 import type { ContainerInfo } from '../model/types';
-import { buildGraph, GRID, positionKey, type CanvasNode, type SavedPositions } from './buildGraph';
+import { buildGraph, FIT_VIEW_OPTIONS, GRID, positionKey, type CanvasNode, type SavedPositions } from './buildGraph';
 import { CanvasControls } from './CanvasControls';
 import { ContainerNode } from './ContainerNode';
 import { FocusOnSelect } from './FocusOnSelect';
-import { ProjectGroupNode } from './ProjectGroupNode';
 
 // Defined outside the component so React Flow doesn't re-register node types on every render.
-const nodeTypes: NodeTypes = { container: ContainerNode, projectGroup: ProjectGroupNode };
+const nodeTypes: NodeTypes = { container: ContainerNode };
 
-const STORAGE_KEY = 'canvas-positions-v1';
+const STORAGE_KEY = 'canvas-positions-v2';
 const DOT_SIZE = 1;
 
 function loadPositions(): SavedPositions {
@@ -34,27 +33,29 @@ const withSelection = (nodes: CanvasNode[], selectedId: string | null) =>
   nodes.map((n) => (n.selected === (n.id === selectedId) ? n : { ...n, selected: n.id === selectedId }));
 
 interface CanvasProps {
+  /** Positions are saved per project. Remount (key) when it changes so the view is fitted again. */
+  projectId: string;
   containers: ContainerInfo[];
   /** The container whose details panel is open; its card is highlighted. */
   selectedId: string | null;
   onSelect: (id: string | null) => void;
 }
 
-export function Canvas({ containers, selectedId, onSelect }: CanvasProps) {
+export function Canvas({ projectId, containers, selectedId, onSelect }: CanvasProps) {
   const theme = useTheme();
   const wrapper = useRef<HTMLDivElement>(null);
   // Initial nodes are built synchronously so `fitView` sees them on mount.
   const [initialNodes] = useState(() =>
-    withSelection(buildGraph(containers, loadPositions()), selectedId),
+    withSelection(buildGraph(projectId, containers, loadPositions()), selectedId),
   );
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(initialNodes);
 
   // Rebuild when containers change.
   useEffect(() => {
-    setNodes(withSelection(buildGraph(containers, loadPositions()), selectedId));
+    setNodes(withSelection(buildGraph(projectId, containers, loadPositions()), selectedId));
     // selectedId is applied by the effect below; rebuilding on it would be wasted work.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [containers, setNodes]);
+  }, [projectId, containers, setNodes]);
 
   // Selection is owned by the parent, so closing the panel also unhighlights the card.
   useEffect(() => {
@@ -62,16 +63,16 @@ export function Canvas({ containers, selectedId, onSelect }: CanvasProps) {
   }, [selectedId, setNodes]);
 
   const onNodeClick: NodeMouseHandler<CanvasNode> = useCallback(
-    (_event, node) => onSelect(node.type === 'container' ? node.id : null),
+    (_event, node) => onSelect(node.id),
     [onSelect],
   );
   const onPaneClick = useCallback(() => onSelect(null), [onSelect]);
 
   const onNodeDragStop: OnNodeDrag<CanvasNode> = useCallback((_event, _node, dragged) => {
     const positions = loadPositions();
-    for (const n of dragged) positions[positionKey(n)] = n.position;
+    for (const n of dragged) positions[positionKey(projectId, n)] = n.position;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(positions));
-  }, []);
+  }, [projectId]);
 
   // Point React Flow's built-in colors at Docker Desktop's theme instead of its own grays.
   const themeVars = {
@@ -98,6 +99,7 @@ export function Canvas({ containers, selectedId, onSelect }: CanvasProps) {
         deleteKeyCode={null}
         minZoom={0.2}
         fitView
+        fitViewOptions={FIT_VIEW_OPTIONS}
         proOptions={{ hideAttribution: true }}
       >
         {/* React Flow draws dots half a gap off the grid; this offset puts them on multiples of GRID. */}
