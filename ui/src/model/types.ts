@@ -12,5 +12,56 @@ export interface ContainerInfo {
 
 export type ContainerAction = 'start' | 'stop' | 'restart' | 'delete';
 
+export type PortBinding = { HostIp?: string; HostPort?: string };
+
+/** Subset of `docker inspect <container>` used by the details panel. */
+export interface ContainerInspect {
+  Id: string;
+  Name: string;
+  Created: string;
+  State: {
+    Status: string;
+    StartedAt: string;
+    FinishedAt: string;
+    ExitCode: number;
+    Error?: string;
+    Health?: { Status: string };
+  };
+  Config: {
+    Image: string;
+    Env: string[] | null;
+    Cmd: string[] | null;
+    Entrypoint: string[] | null;
+    WorkingDir: string;
+    Labels: Record<string, string> | null;
+  };
+  HostConfig: {
+    RestartPolicy?: { Name: string; MaximumRetryCount?: number };
+  };
+  NetworkSettings: {
+    Ports: Record<string, PortBinding[] | null> | null;
+    Networks: Record<string, { IPAddress: string; Aliases: string[] | null }> | null;
+  };
+  Mounts: {
+    Type: string;
+    Name?: string;
+    Source: string;
+    Destination: string;
+    RW: boolean;
+  }[];
+}
+
+/** One `docker stats --no-stream` sample. Percentages are numbers; byte columns stay as Docker formats them. */
+export interface ContainerStats {
+  cpu: number;
+  memPct: number;
+  memUsage: string; // e.g. "12.3MiB / 7.6GiB"
+  netIO: string;
+  blockIO: string;
+  pids: string;
+}
+
+export type LogLine = { id: number; text: string; stderr: boolean };
+
 export const COMPOSE_PROJECT_LABEL = 'com.docker.compose.project';
 export const COMPOSE_SERVICE_LABEL = 'com.docker.compose.service';

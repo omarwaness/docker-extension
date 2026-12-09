@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Background,
   ReactFlow,
   useNodesState,
+  type NodeMouseHandler,
   type NodeTypes,
   type OnNodeDrag,
 } from '@xyflow/react';
@@ -12,6 +13,7 @@ import type { ContainerInfo } from '../model/types';
 import { buildGraph, GRID, positionKey, type CanvasNode, type SavedPositions } from './buildGraph';
 import { CanvasControls } from './CanvasControls';
 import { ContainerNode } from './ContainerNode';
+import { FocusOnSelect } from './FocusOnSelect';
 import { ProjectGroupNode } from './ProjectGroupNode';
 
 // Defined outside the component so React Flow doesn't re-register node types on every render.
@@ -28,21 +30,42 @@ function loadPositions(): SavedPositions {
   }
 }
 
-export function Canvas({ containers }: { containers: ContainerInfo[] }) {
+const withSelection = (nodes: CanvasNode[], selectedId: string | null) =>
+  nodes.map((n) => (n.selected === (n.id === selectedId) ? n : { ...n, selected: n.id === selectedId }));
+
+interface CanvasProps {
+  containers: ContainerInfo[];
+  /** The container whose details panel is open; its card is highlighted. */
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+}
+
+export function Canvas({ containers, selectedId, onSelect }: CanvasProps) {
   const theme = useTheme();
+  const wrapper = useRef<HTMLDivElement>(null);
   // Initial nodes are built synchronously so `fitView` sees them on mount.
-  const [initialNodes] = useState(() => buildGraph(containers, loadPositions()));
+  const [initialNodes] = useState(() =>
+    withSelection(buildGraph(containers, loadPositions()), selectedId),
+  );
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(initialNodes);
 
-  // Rebuild when containers change, keeping the current selection.
+  // Rebuild when containers change.
   useEffect(() => {
-    setNodes((prev) => {
-      const selected = new Set(prev.filter((n) => n.selected).map((n) => n.id));
-      return buildGraph(containers, loadPositions()).map((n) =>
-        selected.has(n.id) ? { ...n, selected: true } : n,
-      );
-    });
+    setNodes(withSelection(buildGraph(containers, loadPositions()), selectedId));
+    // selectedId is applied by the effect below; rebuilding on it would be wasted work.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [containers, setNodes]);
+
+  // Selection is owned by the parent, so closing the panel also unhighlights the card.
+  useEffect(() => {
+    setNodes((prev) => withSelection(prev, selectedId));
+  }, [selectedId, setNodes]);
+
+  const onNodeClick: NodeMouseHandler<CanvasNode> = useCallback(
+    (_event, node) => onSelect(node.type === 'container' ? node.id : null),
+    [onSelect],
+  );
+  const onPaneClick = useCallback(() => onSelect(null), [onSelect]);
 
   const onNodeDragStop: OnNodeDrag<CanvasNode> = useCallback((_event, _node, dragged) => {
     const positions = loadPositions();
@@ -57,24 +80,31 @@ export function Canvas({ containers }: { containers: ContainerInfo[] }) {
   } as CSSProperties;
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      onNodesChange={onNodesChange}
-      onNodeDragStop={onNodeDragStop}
-      nodeTypes={nodeTypes}
-      forceColorMode={theme.palette.mode}
-      style={themeVars}
-      snapToGrid
-      snapGrid={[GRID, GRID]}
-      nodesConnectable={false}
-      deleteKeyCode={null}
-      minZoom={0.2}
-      fitView
-      proOptions={{ hideAttribution: true }}
-    >
-      {/* React Flow draws dots half a gap off the grid; this offset puts them on multiples of GRID. */}
-      <Background gap={GRID} size={DOT_SIZE} offset={DOT_SIZE / 2 - GRID / 2} />
-      <CanvasControls />
-    </ReactFlow>
+    <div ref={wrapper} style={{ flex: 1, minWidth: 0 }}>
+      <ReactFlow
+        nodes={nodes}
+        onNodesChange={onNodesChange}
+        onNodeDragStop={onNodeDragStop}
+        onNodeClick={onNodeClick}
+        onPaneClick={onPaneClick}
+        // Selection comes from `selectedId`; don't let React Flow select on its own.
+        elementsSelectable={false}
+        nodeTypes={nodeTypes}
+        forceColorMode={theme.palette.mode}
+        style={themeVars}
+        snapToGrid
+        snapGrid={[GRID, GRID]}
+        nodesConnectable={false}
+        deleteKeyCode={null}
+        minZoom={0.2}
+        fitView
+        proOptions={{ hideAttribution: true }}
+      >
+        {/* React Flow draws dots half a gap off the grid; this offset puts them on multiples of GRID. */}
+        <Background gap={GRID} size={DOT_SIZE} offset={DOT_SIZE / 2 - GRID / 2} />
+        <CanvasControls />
+        <FocusOnSelect selectedId={selectedId} wrapper={wrapper} />
+      </ReactFlow>
+    </div>
   );
 }
