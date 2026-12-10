@@ -7,6 +7,7 @@ import {
   EXTENSION_API_LABEL,
   TESTCONTAINERS_LABEL,
   type ContainerInfo,
+  type ProjectAction,
 } from './types';
 
 export type ProjectKind = 'compose' | 'devcontainer' | 'testcontainers' | 'extension' | 'other';
@@ -64,6 +65,47 @@ function classify(c: ContainerInfo): Key {
 }
 
 export const runningCount = (p: Project) => p.containers.filter((c) => c.State === 'running').length;
+
+const COMPOSE_ID_PREFIX = 'compose:';
+
+/**
+ * The Compose project name, or undefined when the project isn't one Compose manages. The id is used rather
+ * than the kind because a compose project opened as a Dev Container changes kind but keeps its id.
+ * Extension backends are grouped under `extensions`, so they never get project actions.
+ */
+export function composeProjectName(p: Project): string | undefined {
+  return p.id.startsWith(COMPOSE_ID_PREFIX) ? p.id.slice(COMPOSE_ID_PREFIX.length) : undefined;
+}
+
+/** Actions shown as buttons in the canvas header; the rest go in its overflow menu. */
+export const PRIMARY_PROJECT_ACTIONS: ProjectAction[] = ['up', 'start', 'stop', 'restart', 'down'];
+
+/** Project actions that make sense in the project's current state, in display order. */
+export function availableProjectActions(p: Project): ProjectAction[] {
+  if (!composeProjectName(p)) return [];
+  const actions: ProjectAction[] = [];
+  if (p.containers.length === 0) {
+    if (p.configFiles) actions.push('up');
+  } else {
+    const running = runningCount(p);
+    if (running < p.containers.length) actions.push('start');
+    if (running > 0) actions.push('stop', 'restart');
+    actions.push('down');
+    if (p.configFiles) actions.push('recreate');
+  }
+  actions.push('delete');
+  return actions;
+}
+
+/** Folder that contains a file, keeping the path's own separators. */
+export const dirname = (path: string) => path.replace(/[\\/][^\\/]*$/, '') || path;
+
+/** Shell-quotes a path only when it needs it. */
+export const quote = (s: string) => (/^[\w./:\\-]+$/.test(s) ? s : `"${s}"`);
+
+/** The compose files a project was last run with. */
+export const configFileList = (p: Project): string[] =>
+  p.configFiles?.split(',').map((f) => f.trim()).filter(Boolean) ?? [];
 
 /**
  * Groups containers into projects and adds remembered projects that have no containers left.

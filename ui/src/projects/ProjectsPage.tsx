@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Box, Button, Stack, Typography } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import { ddClient } from '../api/docker';
@@ -9,20 +10,26 @@ interface ProjectsPageProps {
   projects: Project[];
   onOpen: (id: string) => void;
   onForget: (id: string) => void;
+  onDeleted: (id: string) => void;
+  /** The "Add project" button, offered again in the empty state. */
+  addButton: ReactNode;
 }
 
-export function ProjectsPage({ projects, onOpen, onForget }: ProjectsPageProps) {
+export function ProjectsPage({ projects, onOpen, onForget, onDeleted, addButton }: ProjectsPageProps) {
   if (projects.length === 0) {
     return (
       <Stack spacing={2} alignItems="center" sx={{ m: 'auto', textAlign: 'center' }}>
         <Typography variant="h6">No projects yet</Typography>
         <Typography variant="body1" color="text.secondary">
-          Start a container from an image, or run <code>docker compose up</code> in a project folder. It shows up
-          here automatically.
+          Add a compose file, start a container from an image, or run <code>docker compose up</code> in a project
+          folder. It shows up here automatically.
         </Typography>
-        <Button variant="contained" size="small" onClick={() => ddClient.desktopUI.navigate.viewImages()}>
-          Browse images
-        </Button>
+        <Stack direction="row" spacing={1}>
+          {addButton}
+          <Button variant="outlined" size="small" onClick={() => ddClient.desktopUI.navigate.viewImages()}>
+            Browse images
+          </Button>
+        </Stack>
       </Stack>
     );
   }
@@ -33,7 +40,7 @@ export function ProjectsPage({ projects, onOpen, onForget }: ProjectsPageProps) 
       <Grid container spacing={2}>
         {projects.map((p) => (
           <Grid key={p.id} size={{ xs: 12, sm: 6, md: 4, lg: 3 }}>
-            <ProjectCard project={p} onOpen={onOpen} onForget={onForget} />
+            <ProjectCard project={p} onOpen={onOpen} onForget={onForget} onDeleted={onDeleted} />
           </Grid>
         ))}
       </Grid>
