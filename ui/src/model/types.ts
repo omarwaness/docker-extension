@@ -12,6 +12,12 @@ export interface ContainerInfo {
 
 export type ContainerAction = 'start' | 'stop' | 'restart' | 'delete';
 
+/**
+ * Actions on a whole compose project. `up` starts it again from its compose files, `recreate` pulls newer
+ * images and then runs `up`, and `delete` runs `down` (optionally removing volumes) and drops it from the list.
+ */
+export type ProjectAction = 'up' | 'start' | 'stop' | 'restart' | 'down' | 'recreate' | 'delete';
+
 export type PortBinding = { HostIp?: string; HostPort?: string };
 
 /** Subset of `docker inspect <container>` used by the details panel. */

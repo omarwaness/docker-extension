@@ -5,8 +5,11 @@ import {
   Card,
   CardActionArea,
   CardContent,
+  CircularProgress,
   Divider,
   IconButton,
+  ListItemIcon,
+  ListItemText,
   Menu,
   MenuItem,
   Stack,
@@ -22,6 +25,13 @@ import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline';
 import ScienceIcon from '@mui/icons-material/Science';
 import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
 import WidgetsIcon from '@mui/icons-material/Widgets';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import {
+  CONFIRMED_ACTIONS,
+  PROJECT_ACTION_ICONS,
+  PROJECT_ACTION_LABELS,
+  useProjectAction,
+} from '../hooks/useProjectAction';
 import { containerName, KIND_LABELS, runningCount, type Project, type ProjectKind } from '../model/projects';
 import { COMPOSE_SERVICE_LABEL } from '../model/types';
 
@@ -50,10 +60,23 @@ interface ProjectCardProps {
   project: Project;
   onOpen: (id: string) => void;
   onForget: (id: string) => void;
+  onDeleted: (id: string) => void;
 }
 
-export function ProjectCard({ project, onOpen, onForget }: ProjectCardProps) {
+export function ProjectCard({ project, onOpen, onForget, onDeleted }: ProjectCardProps) {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const { actions, busy, progress, request, canShowComposeFile, openComposeFile, dialog } = useProjectAction(
+    project,
+    { onDeleted },
+  );
+  const stateActions = actions.filter((a) => a !== 'delete');
+  // Compose projects are deleted (which also forgets them); other remembered projects can only be forgotten.
+  const canForget = !!project.remembered && !actions.includes('delete');
+  const hasMenu = actions.length > 0 || canForget;
+  const pick = (fn: () => void) => () => {
+    setMenuAnchor(null);
+    fn();
+  };
   const running = runningCount(project);
   const stopped = project.containers.length - running;
   const services = [
@@ -89,7 +112,7 @@ export function ProjectCard({ project, onOpen, onForget }: ProjectCardProps) {
         <CardContent sx={{ flexGrow: 1 }}>
           <Stack spacing={2}>
             {/* Leaves room on the right for the menu button. */}
-            <Stack direction="row" alignItems="center" spacing={2} sx={{ pr: project.remembered ? 4 : 0 }}>
+            <Stack direction="row" alignItems="center" spacing={2} sx={{ pr: hasMenu ? 4 : 0 }}>
               <Avatar variant="rounded" sx={{ bgcolor: 'action.selected', color: 'text.primary' }}>
                 {KIND_ICONS[project.kind]}
               </Avatar>
@@ -114,7 +137,11 @@ export function ProjectCard({ project, onOpen, onForget }: ProjectCardProps) {
         </CardContent>
         <Divider sx={{ borderColor: (t) => t.palette.docker?.grey[300] ?? t.palette.divider }} />
         <Stack direction="row" alignItems="center" spacing={2} sx={{ px: 2, py: 1.5 }}>
-          {project.containers.length === 0 ? (
+          {busy ? (
+            <Stat icon={<CircularProgress size={16} />} title={progress ?? undefined}>
+              {progress ?? 'Working…'}
+            </Stat>
+          ) : project.containers.length === 0 ? (
             <Stat icon={<StopCircleOutlinedIcon fontSize="small" />}>Not running</Stat>
           ) : (
             <>
@@ -126,7 +153,7 @@ export function ProjectCard({ project, onOpen, onForget }: ProjectCardProps) {
               </Stat>
             </>
           )}
-          {project.workingDir && (
+          {!busy && project.workingDir && (
             <Stat icon={<FolderOutlinedIcon fontSize="small" />} title={project.workingDir}>
               {project.workingDir}
             </Stat>
@@ -134,23 +161,54 @@ export function ProjectCard({ project, onOpen, onForget }: ProjectCardProps) {
         </Stack>
       </CardActionArea>
       {/* Outside CardActionArea: a button can't sit inside another button. */}
-      {project.remembered && (
+      {hasMenu && (
         <Box sx={{ position: 'absolute', top: (t) => t.spacing(2), right: (t) => t.spacing(1) }}>
-          <Tooltip title="Project options">
-            <IconButton size="small" aria-label="Project options" onClick={(e) => setMenuAnchor(e.currentTarget)}>
-              <MoreVertIcon fontSize="small" />
-            </IconButton>
+          <Tooltip title={busy ? (progress ?? 'Working…') : 'Project options'}>
+            <span>
+              <IconButton
+                size="small"
+                aria-label="Project options"
+                disabled={busy}
+                onClick={(e) => setMenuAnchor(e.currentTarget)}
+              >
+                {busy ? <CircularProgress size={20} /> : <MoreVertIcon fontSize="small" />}
+              </IconButton>
+            </span>
           </Tooltip>
           <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
-            <MenuItem
-              onClick={() => {
-                setMenuAnchor(null);
-                onForget(project.id);
-              }}
-            >
-              Forget project
-            </MenuItem>
+            {stateActions.map((action) => (
+              <MenuItem key={action} onClick={pick(() => request(action))}>
+                <ListItemIcon>{PROJECT_ACTION_ICONS[action]}</ListItemIcon>
+                <ListItemText>
+                  {PROJECT_ACTION_LABELS[action]}
+                  {CONFIRMED_ACTIONS.includes(action) ? '…' : ''}
+                </ListItemText>
+              </MenuItem>
+            ))}
+            {canShowComposeFile && (
+              <MenuItem onClick={pick(openComposeFile)}>
+                <ListItemIcon>
+                  <DescriptionOutlinedIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>View compose file</ListItemText>
+              </MenuItem>
+            )}
+            {(stateActions.length > 0 || canShowComposeFile) && (actions.includes('delete') || canForget) && (
+              <Divider />
+            )}
+            {actions.includes('delete') && (
+              <MenuItem onClick={pick(() => request('delete'))} sx={{ color: 'error.main' }}>
+                <ListItemIcon sx={{ color: 'inherit' }}>{PROJECT_ACTION_ICONS.delete}</ListItemIcon>
+                <ListItemText>{PROJECT_ACTION_LABELS.delete}…</ListItemText>
+              </MenuItem>
+            )}
+            {canForget && (
+              <MenuItem onClick={pick(() => onForget(project.id))}>
+                <ListItemText>Forget project</ListItemText>
+              </MenuItem>
+            )}
           </Menu>
+          {dialog}
         </Box>
       )}
     </Card>
