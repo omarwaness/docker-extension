@@ -2,6 +2,7 @@ import type { KnownProjects } from './knownProjects';
 import {
   COMPOSE_CONFIG_FILES_LABEL,
   COMPOSE_PROJECT_LABEL,
+  COMPOSE_SERVICE_LABEL,
   COMPOSE_WORKING_DIR_LABEL,
   DEVCONTAINER_FOLDER_LABEL,
   EXTENSION_API_LABEL,
@@ -49,7 +50,14 @@ type Key = Pick<Project, 'id' | 'name' | 'kind' | 'system'>;
 function classify(c: ContainerInfo): Key {
   const labels = c.Labels ?? {};
   const compose = labels[COMPOSE_PROJECT_LABEL];
-  if (labels[EXTENSION_API_LABEL] || compose?.endsWith('-desktop-extension')) {
+  const extensionProject = compose?.endsWith('-desktop-extension');
+  // Docker Desktop stamps the extension's compose project label on containers an extension starts with
+  // `docker run` (e.g. from our Run container dialog). Unlike the extension's own backend they have no
+  // service label and no extension API label: they are the user's containers, so they go in "Other".
+  if (extensionProject && !labels[EXTENSION_API_LABEL] && !labels[COMPOSE_SERVICE_LABEL]) {
+    return { id: OTHER_PROJECT_ID, name: 'Other containers', kind: 'other', system: false };
+  }
+  if (labels[EXTENSION_API_LABEL] || extensionProject) {
     return { id: 'extensions', name: 'Docker extensions', kind: 'extension', system: true };
   }
   if (labels[TESTCONTAINERS_LABEL] === 'true') {

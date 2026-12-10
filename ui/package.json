@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@dagrejs/dagre": "^3.1.4",
     "@docker/docker-mui-theme": "<0.1.0",
     "@docker/extension-api-client": "0.4.2",
     "@emotion/react": "11.14.0",

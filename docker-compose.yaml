@@ -1,3 +1,7 @@
 services:
   my-extension:
     image: ${DESKTOP_PLUGIN_IMAGE}
+    volumes:
+      # The Desktop VM's own Docker socket. The backend creates containers through it so Docker Desktop
+      # doesn't label them as part of this extension (see backend/containers.go).
+      - /var/run/docker.sock.raw:/var/run/docker.sock

@@ -3,16 +3,29 @@ import { Button, ButtonGroup, Tooltip } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import FitScreenIcon from '@mui/icons-material/FitScreen';
+import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import { FIT_VIEW_OPTIONS } from './buildGraph';
 
-/** Zoom in / zoom out / fit view as an MUI ButtonGroup. Must be rendered inside <ReactFlow>. */
-export function CanvasControls() {
+/**
+ * Zoom in / zoom out / fit view / tidy up as an MUI ButtonGroup. Must be rendered inside <ReactFlow>.
+ * `onTidy` forgets the dragged positions and lays the nodes out again.
+ */
+export function CanvasControls({ onTidy }: { onTidy: () => void }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
 
   const controls = [
     { label: 'Zoom in', icon: <AddIcon fontSize="small" />, onClick: () => zoomIn({ duration: 200 }) },
     { label: 'Zoom out', icon: <RemoveIcon fontSize="small" />, onClick: () => zoomOut({ duration: 200 }) },
     { label: 'Fit view', icon: <FitScreenIcon fontSize="small" />, onClick: () => fitView({ ...FIT_VIEW_OPTIONS, duration: 200 }) },
+    {
+      label: 'Tidy up',
+      icon: <AutoFixHighIcon fontSize="small" />,
+      onClick: () => {
+        onTidy();
+        // Fit once React Flow has the new positions.
+        requestAnimationFrame(() => fitView({ ...FIT_VIEW_OPTIONS, duration: 300 }));
+      },
+    },
   ];
 
   return (

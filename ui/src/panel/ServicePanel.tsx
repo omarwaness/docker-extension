@@ -27,11 +27,13 @@ type TabName = (typeof TABS)[number];
 interface ServicePanelProps {
   container: ContainerInfo;
   onClose: () => void;
+  /** The container was replaced by a new one (e.g. recreated with new variables); the panel should follow it. */
+  onReplaced: (newId: string) => void;
 }
 
 /** Right-hand details panel for one container. Only the active tab is mounted, so log
  * streams and stats polling stop as soon as their tab or the panel closes. */
-export function ServicePanel({ container, onClose }: ServicePanelProps) {
+export function ServicePanel({ container, onClose, onReplaced }: ServicePanelProps) {
   const [tab, setTab] = useState<TabName>('Overview');
   const [inspect, setInspect] = useState<ContainerInspect>();
   const [error, setError] = useState<string>();
@@ -68,7 +70,7 @@ export function ServicePanel({ container, onClose }: ServicePanelProps) {
   } else if (!inspect) {
     body = <CircularProgress sx={{ m: 'auto' }} />;
   } else {
-    const props = { container, inspect, name };
+    const props = { container, inspect, name, onReplaced };
     body = {
       Overview: <OverviewTab {...props} />,
       Logs: <LogsTab {...props} />,
@@ -139,4 +141,5 @@ export interface TabProps {
   container: ContainerInfo;
   inspect: ContainerInspect;
   name: string;
+  onReplaced: (newId: string) => void;
 }
