@@ -113,6 +113,12 @@ API: `GET/POST /projects`, `GET/PUT/DELETE /projects/:name`, `POST /projects/:na
 **M4 — Database viewer**
 - Detect DB type from image name (postgres, mysql, mariadb, redis, mongo). DatabaseTab: table/collection/key list,
   paginated rows grid (MUI table), add/edit/delete row dialogs. Postgres + MySQL first, then Redis, then Mongo.
+- Implemented in the frontend only (no `backend/db/`): `ui/src/api/db.ts` runs the DB's own client inside its
+  container with `docker exec` (`psql --csv`, `mysql|mariadb --batch`). The client script travels base64-encoded
+  through `sh -c` because Docker Desktop shell-splits `cli.exec` args. Done: Postgres + MySQL/MariaDB table list,
+  paginated rows, free SQL box (`ui/src/panel/DatabaseTab.tsx`); Redis keys (`api/redis.ts`: Lua + cjson reads,
+  redis-cli command box) and MongoDB collections (`api/mongo.ts`: `mongosh --json=relaxed`, JS query box).
+  Next: row edit dialogs.
 
 **M5 — Polish**: rename extension (title, image, icon), error toasts (`ddClient.desktopUI.toast`), empty states, tests.
 
