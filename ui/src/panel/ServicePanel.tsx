@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Box, CircularProgress, IconButton, Stack, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { errorMessage, inspectContainer } from '../api/docker';
+import { detectDb } from '../api/db';
 import { COMPOSE_SERVICE_LABEL, type ContainerInfo, type ContainerInspect } from '../model/types';
 import { containerName } from '../model/projects';
 import { OverviewTab } from './OverviewTab';
@@ -10,6 +11,7 @@ import { MetricsTab } from './MetricsTab';
 import { VariablesTab } from './VariablesTab';
 import { NetworkingTab } from './NetworkingTab';
 import { VolumesTab } from './VolumesTab';
+import { DatabaseTab } from './DatabaseTab';
 import { StatusDot } from './StatusDot';
 
 // The panel overlays the right part of the canvas: just over half of it, but never narrower
@@ -21,7 +23,7 @@ export const PANEL_CSS_WIDTH = `min(100%, max(${PANEL_FRACTION * 100}%, ${PANEL_
 export const panelWidthFor = (containerWidth: number) =>
   Math.min(containerWidth, Math.max(containerWidth * PANEL_FRACTION, PANEL_MIN_WIDTH));
 
-const TABS = ['Overview', 'Logs', 'Metrics', 'Variables', 'Networking', 'Volumes'] as const;
+const TABS = ['Overview', 'Logs', 'Metrics', 'Variables', 'Networking', 'Volumes', 'Database'] as const;
 type TabName = (typeof TABS)[number];
 
 interface ServicePanelProps {
@@ -39,6 +41,10 @@ export function ServicePanel({ container, onClose, onReplaced }: ServicePanelPro
   const [error, setError] = useState<string>();
   const name = containerName(container);
   const title = container.Labels?.[COMPOSE_SERVICE_LABEL] || name;
+  // The Database tab only exists for supported database containers.
+  const isDb = useMemo(() => !!inspect && !!detectDb(inspect), [inspect]);
+  const tabs = TABS.filter((t) => t !== 'Database' || isDb);
+  const activeTab: TabName = tabs.includes(tab) ? tab : 'Overview';
 
   // Re-inspect whenever `docker events` reports a change to this container.
   useEffect(() => {
@@ -78,7 +84,8 @@ export function ServicePanel({ container, onClose, onReplaced }: ServicePanelPro
       Variables: <VariablesTab {...props} />,
       Networking: <NetworkingTab {...props} />,
       Volumes: <VolumesTab {...props} />,
-    }[tab];
+      Database: <DatabaseTab {...props} />,
+    }[activeTab];
   }
 
   return (
@@ -108,17 +115,17 @@ export function ServicePanel({ container, onClose, onReplaced }: ServicePanelPro
         </Tooltip>
       </Stack>
       <Tabs
-        value={tab}
+        value={activeTab}
         onChange={(_e, value: TabName) => setTab(value)}
         variant="scrollable"
         scrollButtons="auto"
         sx={{ borderBottom: 1, borderColor: 'divider', px: 1, flexShrink: 0 }}
       >
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <Tab key={t} value={t} label={t} />
         ))}
       </Tabs>
-      {/* Logs scrolls inside its own viewer; every other tab scrolls here. */}
+      {/* Logs and Database scroll inside their own views; every other tab scrolls here. */}
       <Box
         sx={{
           // Basis 0: size from the space left over, never from the content (a long log would
@@ -127,7 +134,7 @@ export function ServicePanel({ container, onClose, onReplaced }: ServicePanelPro
           minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
-          overflow: tab === 'Logs' ? 'hidden' : 'auto',
+          overflow: activeTab === 'Logs' || activeTab === 'Database' ? 'hidden' : 'auto',
         }}
       >
         {body}
