@@ -35,16 +35,19 @@ import {
   useProjectAction,
 } from './hooks/useProjectAction';
 import { useProjects } from './hooks/useProjects';
-import { KIND_LABELS, PRIMARY_PROJECT_ACTIONS, type Project } from './model/projects';
+import { KIND_LABELS, OTHER_PROJECT_ID, PRIMARY_PROJECT_ACTIONS, type Project } from './model/projects';
 import type { ContainerInfo } from './model/types';
 import { PANEL_CSS_WIDTH, ServicePanel } from './panel/ServicePanel';
 import { AddProjectButton } from './projects/AddProjectButton';
 import { NotRunning } from './projects/NotRunning';
 import { ProjectsPage } from './projects/ProjectsPage';
+import { RunContainerButton } from './run/RunContainerButton';
 
 type View = { page: 'projects' } | { page: 'canvas'; projectId: string };
 
 const SHOW_SYSTEM_KEY = 'show-system-v1';
+/** How long to wait for a just-started container to show up in the list before giving up on selecting it. */
+const PENDING_SELECT_MS = 10000;
 
 export function App() {
   const { projects, containers, loading, error, refresh, forget, remove, add } = useProjects();
@@ -90,7 +93,38 @@ export function App() {
     fn();
   };
 
-  const addButton = <AddProjectButton projects={projects} onAdd={add} onOpen={openProject} variant="contained" />;
+  // A container started from the Run dialog: open its canvas and select it once it shows up in the list.
+  // It may arrive after the ID does, and selecting it earlier would make the effect below close the panel.
+  const [pendingSelect, setPendingSelect] = useState<string | null>(null);
+  const onRun = useCallback(
+    (id: string) => {
+      openProject(OTHER_PROJECT_ID);
+      setPendingSelect(id);
+      refresh();
+    },
+    [openProject, refresh],
+  );
+  useEffect(() => {
+    if (!pendingSelect) return;
+    const found = containers.find((c) => c.Id.startsWith(pendingSelect));
+    if (found) {
+      setSelectedId(found.Id);
+      setPendingSelect(null);
+      return;
+    }
+    const timer = setTimeout(() => setPendingSelect(null), PENDING_SELECT_MS);
+    return () => clearTimeout(timer);
+  }, [pendingSelect, containers]);
+
+  const runButton = (variant: 'contained' | 'outlined') => (
+    <RunContainerButton containers={containers} onRun={onRun} variant={variant} />
+  );
+  const addButton = (
+    <Stack direction="row" spacing={1}>
+      {runButton('outlined')}
+      <AddProjectButton projects={projects} onAdd={add} onOpen={openProject} variant="contained" />
+    </Stack>
+  );
   const visibleProjects = projects.filter((p) => showSystem || !p.system);
 
   const selected = containers.find((c) => c.Id === selectedId);
@@ -100,8 +134,9 @@ export function App() {
 
   // The selected container was removed: close its panel.
   useEffect(() => {
-    if (selectedId && !loading && !selected) setSelectedId(null);
-  }, [selectedId, selected, loading]);
+    // Not while a replacement is pending: the old container vanishing first is expected then.
+    if (selectedId && !loading && !selected && !pendingSelect) setSelectedId(null);
+  }, [selectedId, selected, loading, pendingSelect]);
 
   let body: JSX.Element;
   if (loading) {
@@ -135,6 +170,7 @@ export function App() {
           containers={project.containers}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          topRight={project.kind === 'other' ? runButton('contained') : undefined}
         />
         {/* Overlays the canvas rather than shrinking it, so the canvas viewport never jumps. */}
         <Slide direction="left" in={!!selected} mountOnEnter unmountOnExit>
@@ -149,7 +185,7 @@ export function App() {
               zIndex: 10,
             }}
           >
-            {lastSelected.current && <ServicePanel container={lastSelected.current} onClose={closePanel} />}
+            {lastSelected.current && <ServicePanel container={lastSelected.current} onClose={closePanel} onReplaced={setPendingSelect} />}
           </Box>
         </Slide>
       </ErrorBoundary>

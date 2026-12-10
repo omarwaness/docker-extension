@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Background,
+  MarkerType,
+  Panel,
   ReactFlow,
   useNodesState,
   type NodeMouseHandler,
@@ -9,9 +11,19 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useTheme } from '@mui/material';
+import { useCanvasMetrics } from '../hooks/useCanvasMetrics';
 import type { ContainerInfo } from '../model/types';
-import { buildGraph, FIT_VIEW_OPTIONS, GRID, positionKey, type CanvasNode, type SavedPositions } from './buildGraph';
+import {
+  buildGraph,
+  FIT_VIEW_OPTIONS,
+  GRID,
+  positionKey,
+  type CanvasEdge,
+  type CanvasNode,
+  type SavedPositions,
+} from './buildGraph';
 import { CanvasControls } from './CanvasControls';
+import { CanvasMetricsContext } from './CanvasMetrics';
 import { ContainerNode } from './ContainerNode';
 import { FocusOnSelect } from './FocusOnSelect';
 
@@ -39,23 +51,60 @@ interface CanvasProps {
   /** The container whose details panel is open; its card is highlighted. */
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** Shown in the canvas's top right corner, e.g. the Run container button. */
+  topRight?: ReactNode;
 }
 
-export function Canvas({ projectId, containers, selectedId, onSelect }: CanvasProps) {
+export function Canvas({ projectId, containers, selectedId, onSelect, topRight }: CanvasProps) {
   const theme = useTheme();
   const wrapper = useRef<HTMLDivElement>(null);
   // Initial nodes are built synchronously so `fitView` sees them on mount.
-  const [initialNodes] = useState(() =>
-    withSelection(buildGraph(projectId, containers, loadPositions()), selectedId),
+  const [initial] = useState(() => buildGraph(projectId, containers, loadPositions()));
+  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(withSelection(initial.nodes, selectedId));
+  // Edges only change when containers do: they can't be selected, dragged or deleted.
+  const [edges, setEdges] = useState<CanvasEdge[]>(initial.edges);
+  const metrics = useCanvasMetrics(containers);
+
+  const rebuild = useCallback(
+    (saved: SavedPositions) => {
+      const graph = buildGraph(projectId, containers, saved);
+      setNodes(withSelection(graph.nodes, selectedId));
+      setEdges(graph.edges);
+    },
+    [projectId, containers, selectedId, setNodes],
   );
-  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(initialNodes);
 
   // Rebuild when containers change.
   useEffect(() => {
-    setNodes(withSelection(buildGraph(projectId, containers, loadPositions()), selectedId));
+    rebuild(loadPositions());
     // selectedId is applied by the effect below; rebuilding on it would be wasted work.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, containers, setNodes]);
+  }, [projectId, containers]);
+
+  /** Forgets this project's dragged positions and lays it out again. */
+  const tidy = useCallback(() => {
+    const positions = loadPositions();
+    for (const key of Object.keys(positions)) if (key.startsWith(`${projectId}/`)) delete positions[key];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(positions));
+    rebuild(positions);
+  }, [projectId, rebuild]);
+
+  // Edges of the selected container are drawn in the primary color, above the others.
+  const styledEdges = useMemo(
+    () =>
+      edges.map((e) => {
+        const highlighted = !!selectedId && (e.source === selectedId || e.target === selectedId);
+        const color = highlighted ? theme.palette.primary.main : theme.palette.text.disabled;
+        return {
+          ...e,
+          type: 'step', // right angles with sharp corners, not curves
+          zIndex: highlighted ? 1 : 0,
+          style: { stroke: color, strokeWidth: highlighted ? 2 : 1.5, strokeDasharray: '6 4' },
+          markerEnd: { type: MarkerType.ArrowClosed, color },
+        };
+      }),
+    [edges, selectedId, theme],
+  );
 
   // Selection is owned by the parent, so closing the panel also unhighlights the card.
   useEffect(() => {
@@ -82,31 +131,36 @@ export function Canvas({ projectId, containers, selectedId, onSelect }: CanvasPr
 
   return (
     <div ref={wrapper} style={{ flex: 1, minWidth: 0 }}>
-      <ReactFlow
-        nodes={nodes}
-        onNodesChange={onNodesChange}
-        onNodeDragStop={onNodeDragStop}
-        onNodeClick={onNodeClick}
-        onPaneClick={onPaneClick}
-        // Selection comes from `selectedId`; don't let React Flow select on its own.
-        elementsSelectable={false}
-        nodeTypes={nodeTypes}
-        forceColorMode={theme.palette.mode}
-        style={themeVars}
-        snapToGrid
-        snapGrid={[GRID, GRID]}
-        nodesConnectable={false}
-        deleteKeyCode={null}
-        minZoom={0.2}
-        fitView
-        fitViewOptions={FIT_VIEW_OPTIONS}
-        proOptions={{ hideAttribution: true }}
-      >
-        {/* React Flow draws dots half a gap off the grid; this offset puts them on multiples of GRID. */}
-        <Background gap={GRID} size={DOT_SIZE} offset={DOT_SIZE / 2 - GRID / 2} />
-        <CanvasControls />
-        <FocusOnSelect selectedId={selectedId} wrapper={wrapper} />
-      </ReactFlow>
+      <CanvasMetricsContext.Provider value={metrics}>
+        <ReactFlow
+          nodes={nodes}
+          edges={styledEdges}
+          edgesFocusable={false}
+          onNodesChange={onNodesChange}
+          onNodeDragStop={onNodeDragStop}
+          onNodeClick={onNodeClick}
+          onPaneClick={onPaneClick}
+          // Selection comes from `selectedId`; don't let React Flow select on its own.
+          elementsSelectable={false}
+          nodeTypes={nodeTypes}
+          forceColorMode={theme.palette.mode}
+          style={themeVars}
+          snapToGrid
+          snapGrid={[GRID, GRID]}
+          nodesConnectable={false}
+          deleteKeyCode={null}
+          minZoom={0.2}
+          fitView
+          fitViewOptions={FIT_VIEW_OPTIONS}
+          proOptions={{ hideAttribution: true }}
+        >
+          {/* React Flow draws dots half a gap off the grid; this offset puts them on multiples of GRID. */}
+          <Background gap={GRID} size={DOT_SIZE} offset={DOT_SIZE / 2 - GRID / 2} />
+          <CanvasControls onTidy={tidy} />
+          <FocusOnSelect selectedId={selectedId} wrapper={wrapper} />
+          {topRight && <Panel position="top-right">{topRight}</Panel>}
+        </ReactFlow>
+      </CanvasMetricsContext.Provider>
     </div>
   );
 }

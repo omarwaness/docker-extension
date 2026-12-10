@@ -45,6 +45,7 @@ func main() {
 	router.Listener = ln
 
 	router.GET("/hello", hello)
+	router.POST("/containers", createContainer)
 
 	logger.Fatal(router.Start(startURL))
 }
