@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="1254" height="1254" role="img" aria-label="Pierview">
+  <title>Pierview</title>
+  <rect width="1254" height="1254" fill="#285CFD"/>
+  <!-- The pier drawing scaled up to fill about 87% of the width, so it stays visible at sidebar size. -->
+  <g transform="translate(627 627) scale(1.38) translate(-626.5 -612.5)">
+  <g fill="#FFFFFF">
+    <!-- Deck -->
+    <rect x="238" y="420" width="777" height="74" rx="37"/>
+    <!-- Posts, running down into the first wave -->
+    <rect x="308" y="480" width="74" height="170"/>
+    <rect x="590" y="480" width="74" height="170"/>
+    <rect x="872" y="480" width="74" height="170"/>
+  </g>
+  <g fill="none" stroke="#FFFFFF" stroke-width="54" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Waves -->
+    <path d="M257 657C285 643 308 637 335 637C386 637 428 678 478 678C528 678 575 636 628 636C680 636 725 678 777 678C828 678 868 636 920 636C948 636 970 643 996 657"/>
+    <path d="M257 757C285 743 308 737 335 737C386 737 428 778 478 778C528 778 575 736 628 736C680 736 725 778 777 778C828 778 868 736 920 736C948 736 970 743 996 757"/>
+  </g>
+  </g>
+</svg>

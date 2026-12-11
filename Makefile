@@ -1,4 +1,4 @@
-IMAGE?=awesome-inc/my-own-extension
+IMAGE?=omarwaness/pierview
 TAG?=latest
 
 BUILDER=buildx-multi-arch

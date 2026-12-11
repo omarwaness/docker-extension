@@ -1,5 +1,9 @@
 # Plan: Visual infrastructure extension (Railway-style) in `my-extension/`
 
+> **Historical document.** This is the original design. Managed projects, the backend project store, Git import
+> and "Adopt project" were not built, and compose editing works directly on the user's files instead. For how the
+> extension works today, see [ARCHITECTURE.md](./ARCHITECTURE.md).
+
 ## Context
 The user wants their own Docker Desktop extension that works like a Railway-style project canvas:
 drag-and-drop services, connections and volumes on a canvas; full container management (actions,
@@ -132,9 +136,9 @@ API: `GET/POST /projects`, `GET/PUT/DELETE /projects/:name`, `POST /projects/:na
 - `pnpm run build` in ui/ (tsc + vite) and `go build ./... && go test ./...` in backend/.
 - Unit tests: Vitest for `model/compose.ts` round-trip (import sample compose → export → same services);
   Go tests for `db/sql.go` escaping and `git.go` compose detection.
-- `docker build -t awesome-inc/my-own-extension:latest .` then `docker extension install` / `update`.
+- `docker build -t omarwaness/pierview:latest .` then `docker extension install` / `update`.
 - Manual check in Docker Desktop: run a sample stack (e.g. web + postgres + redis compose) →
   M1: appears as project, actions/logs/metrics/terminal work; M2: create a new project on canvas, deploy,
   edit an env var, redeploy, view compose; M3: import a public repo with a compose file; M4: browse and edit
   Postgres rows, Redis keys, Mongo documents.
-- Hot reload during UI work: `pnpm run dev` + `docker extension dev ui-source awesome-inc/my-own-extension:latest http://localhost:3000`.
+- Hot reload during UI work: `pnpm run dev` + `docker extension dev ui-source omarwaness/pierview:latest http://localhost:3000`.

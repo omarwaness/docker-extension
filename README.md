@@ -1,139 +1,111 @@
-# My own extension
+# Pierview: Container Canvas
 
-This repository defines an example of a Docker extension. The files in this repository have been automatically generated as a result of running `docker extension init`.
+<img src="logo.svg" alt="Pierview logo" width="96">
 
-This extension is composed of:
 
-- A [frontend](./ui) app in React that makes a request to the `/hello` endpoint and displays the payload in Docker Desktop.
-- A [backend](./backend) container that runs an API in Go. It exposes the `/hello` endpoint which returns a JSON payload.
+Pierview is a Docker Desktop extension that shows your Compose projects and containers as a canvas and lets you manage them
+without leaving Docker Desktop: start and stop projects, edit compose files, add services, read logs and metrics,
+change environment variables and browse databases.
 
-> You can build your Docker Extension using your fav tech stack:
->
-> - Frontend: React, Angular, Vue, Svelte, etc.
->   Basically, any frontend framework you can bundle in an `index.html` file with CSS, and JS assets.
-> - Backend (optional): anything that can run in a container.
+## Features
 
-<details>
-  <summary>Looking for more templates?</summary>
+- **Projects:** Compose projects, Dev Containers, Testcontainers and standalone containers are found
+  automatically and grouped into projects. Projects that aren't running stay listed so you can start them again.
+  You can search projects by name, container or image.
+- **Canvas:** each project's services are drawn as a graph, joined by their `depends_on` links. Each node shows
+  the image, published ports, and volumes with their sizes. Node positions are remembered.
+- **Project actions:** up, start, stop, restart, down, "pull & recreate" and delete (optionally with volumes).
+- **Compose file editor:** view and edit a project's compose files, with changed lines highlighted. Saving is
+  refused if the file changed on disk in the meantime, and the previous version is kept as `.bak`. A resolved view
+  shows the project as Compose reads it.
+- **Pending changes:** services whose compose definition differs from what is running are marked on the canvas,
+  and "Deploy changes" applies them with `docker compose up -d`.
+- **Run container / Add service:** run an image from your machine or Docker Hub, with ports, env vars, volumes,
+  restart policy and command. Or add it as a new service to a compose project; the rest of the file is left as it
+  was.
+- **Details drawer** for each container:
+  - Overview: actions, plus buttons that open Docker Desktop's terminal and container view.
+  - Logs: live, with search.
+  - Metrics: CPU, memory, network and block I/O.
+  - Variables: edit them and the container is recreated with the new values.
+  - Networking and Volumes.
+  - Database: a viewer for PostgreSQL, MySQL/MariaDB, Redis and MongoDB, with queries and autocomplete.
 
-1. [React + NodeJS](https://github.com/benja-M-1/node-backend-extension).
-2. [React + .NET 6 WebAPI](https://github.com/felipecruz91/dotnet-api-docker-extension).
-
-Request one or submit yours [here](https://github.com/docker/extensions-sdk/issues).
-
-</details>
-
-## Local development
-
-You can use `docker` to build, install and push your extension. Also, we provide an opinionated [Makefile](Makefile) that could be convenient for you. There isn't a strong preference of using one over the other, so just use the one you're most comfortable with.
-
-To build the extension, use `make build-extension` **or**:
+## Install
 
 ```shell
-  docker buildx build -t awesome-inc/my-own-extension:latest . --load
+make install-extension
 ```
 
-To install the extension, use `make install-extension` **or**:
+or, without `make`:
 
 ```shell
-  docker extension install awesome-inc/my-own-extension:latest
+docker build -t omarwaness/pierview:latest .
+docker extension install omarwaness/pierview:latest
 ```
 
-> If you want to automate this command, use the `-f` or `--force` flag to accept the warning message.
-
-If the extension is already installed and you have made changes, rebuild it and update it in place with `make update-extension` **or**:
+update
 
 ```shell
-  docker build -t awesome-inc/my-own-extension:latest .
-  docker extension update awesome-inc/my-own-extension:latest
-```
-
-> `docker extension install` fails if the extension is already installed, so use `update` for every install after the first one. It removes and re-installs the extension.
-
-To preview the extension in Docker Desktop, open Docker Dashboard once the installation is complete. The left-hand menu displays a new tab with the name of your extension. You can also use `docker extension ls` to see that the extension has been installed successfully.
-
-### Frontend development
-
-During the development of the frontend part, it's helpful to use hot reloading to test your changes without rebuilding your entire extension. To do this, you can configure Docker Desktop to load your UI from a development server.
-Assuming your app runs on the default port, start your UI app and then run:
-
-```shell
-  cd ui
-  pnpm install
-  pnpm run dev
-```
-
-This starts a development server that listens on port `3000`.
-
-You can now tell Docker Desktop to use this as the frontend source. In another terminal run:
-
-```shell
-  docker extension dev ui-source awesome-inc/my-own-extension:latest http://localhost:3000
-```
-
-In order to open the Chrome Dev Tools for your extension when you click on the extension tab, run:
-
-```shell
-  docker extension dev debug awesome-inc/my-own-extension:latest
-```
-
-Each subsequent click on the extension tab will also open Chrome Dev Tools. To stop this behaviour, run:
-
-```shell
-  docker extension dev reset awesome-inc/my-own-extension:latest
-```
-
-#### Going back to the installed (built) UI
-
-When you finish frontend development, **stopping the dev server is not enough**. Docker Desktop still loads the UI from `http://localhost:3000`, so once the server stops the extension tab shows a blank page or a connection error.
-
-To switch back to the UI built into the extension image:
-
-1. Stop the dev server (`Ctrl+C` in the terminal running `pnpm run dev`).
-2. Reset the extension's dev settings:
-
-   ```shell
-     docker extension dev reset awesome-inc/my-own-extension:latest
-   ```
-
-   This one command undoes both `dev ui-source` and `dev debug`, so it also stops Chrome Dev Tools from opening.
-
-3. To make the installed extension include your latest UI changes, rebuild and update it:
-
-   ```shell
-     make update-extension
-   ```
-
-4. Close and reopen the Docker Desktop dashboard, then open your extension.
-
-### Backend development (optional)
-
-This example defines an API in Go that is deployed as a backend container when the extension is installed. This backend could be implemented in any language, as it runs inside a container. The extension frameworks provides connectivity from the extension UI to a socket that the backend has to connect to on the server side.
-
-Note that an extension doesn't necessarily need a backend container, but in this example we include one for teaching purposes.
-
-Whenever you make changes in the [backend](./backend) source code, you will need to compile them and re-deploy a new version of your backend container.
-Use the `docker extension update` command to remove and re-install the extension automatically:
-
-```shell
+docker build -t awesome-inc/my-own-extension:latest .
 docker extension update awesome-inc/my-own-extension:latest
 ```
 
-> If you want to automate this command, use the `-f` or `--force` flag to accept the warning message.
+After changing the code, rebuild and update in place with `make update-extension`. `docker extension install`
+fails if the extension is already installed. To remove it, run
+`docker extension rm omarwaness/pierview:latest`.
 
-> Extension containers are hidden from the Docker Dashboard by default. You can change this in Settings > Extensions > Show Docker Extensions system containers.
+## Project layout
 
-### Clean up
+| Path | What it is |
+| --- | --- |
+| [`ui/`](./ui) | The extension UI: React 18, MUI 6 with Docker's theme, React Flow, Vite. Talks to Docker through the Extensions SDK (`ddClient`). |
+| [`backend/`](./backend) | Go (Echo) service in the extension's VM container. It creates containers through the Engine API, so Docker Desktop doesn't label them as belonging to the extension. |
+| [`backend/cmd/composefile`](./backend/cmd/composefile) | Small host binary the UI runs to read and safely rewrite compose files on your machine. |
+| [`docs/`](./docs) | [Architecture](./docs/ARCHITECTURE.md), [releasing](./docs/RELEASING.md), [troubleshooting](./docs/TROUBLESHOOTING.md), [manual smoke test](./docs/SMOKE_TEST.md) and the original [design plan](./docs/PLAN.md). |
+| [`CHANGELOG.md`](./CHANGELOG.md) | What changed in each release. |
+| `metadata.json`, `docker-compose.yaml`, `Dockerfile` | Extension packaging. |
 
-To remove the extension:
+## Development
+
+Requirements: Docker Desktop, Node 22+, pnpm 10 (via `corepack enable`) and Go.
+
+### UI with hot reload
 
 ```shell
-docker extension rm awesome-inc/my-own-extension:latest
+cd ui
+pnpm install
+pnpm run dev
 ```
 
-## What's next?
+In another terminal, point Docker Desktop at the dev server, and optionally open Chrome DevTools when the tab opens:
 
-- To learn more about how to build your extension refer to the Extension SDK docs at https://docs.docker.com/desktop/extensions-sdk/.
-- To publish your extension in the Marketplace visit https://www.docker.com/products/extensions/submissions/.
-- To report issues and feedback visit https://github.com/docker/extensions-sdk/issues.
-- To look for other ideas of new extensions, or propose new ideas of extensions you would like to see, visit https://github.com/docker/extension-ideas/discussions.
+```shell
+docker extension dev ui-source omarwaness/pierview:latest http://localhost:3000
+docker extension dev debug omarwaness/pierview:latest
+```
+
+When you're done, stopping the dev server isn't enough: Docker Desktop keeps loading `localhost:3000` and shows a
+blank page. Switch back to the built UI with:
+
+```shell
+docker extension dev reset omarwaness/pierview:latest
+make update-extension
+```
+
+Then close and reopen the Docker Desktop dashboard.
+
+### Backend
+
+Backend changes need an image rebuild: `make update-extension`. Extension containers are hidden in Docker Desktop
+by default; to see them, turn on Settings > Extensions > Show Docker Extensions system containers, or use the
+extension's own "Show system containers" switch.
+
+## Tests
+
+```shell
+cd ui && pnpm test          # Vitest unit tests for ui/src/model (pnpm test:watch to keep it running)
+cd backend && go test ./... # backend and composefile tests
+```
+
+Before a release, also go through the [manual smoke test](./docs/SMOKE_TEST.md) in Docker Desktop.

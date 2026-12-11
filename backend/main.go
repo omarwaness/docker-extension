@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"net"
-	"net/http"
 	"os"
 
 	"github.com/labstack/echo/v4"
@@ -44,7 +43,6 @@ func main() {
 	}
 	router.Listener = ln
 
-	router.GET("/hello", hello)
 	router.POST("/containers", createContainer)
 
 	logger.Fatal(router.Start(startURL))
@@ -54,10 +52,7 @@ func listen(path string) (net.Listener, error) {
 	return net.Listen("unix", path)
 }
 
-func hello(ctx echo.Context) error {
-	return ctx.JSON(http.StatusOK, HTTPMessageBody{Message: "hello"})
-}
-
+// HTTPMessageBody is the JSON body of an error response.
 type HTTPMessageBody struct {
 	Message string
 }

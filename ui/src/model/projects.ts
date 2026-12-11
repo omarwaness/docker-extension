@@ -150,7 +150,8 @@ export function buildProjects(containers: ContainerInfo[], known: KnownProjects)
     });
   }
 
-  const rank = (p: Project) => [p.remembered ? 1 : 0, p.kind === 'other' ? 1 : 0, runningCount(p) > 0 ? 0 : 1];
+  // "Other containers" always comes first; then live before remembered, running before stopped.
+  const rank = (p: Project) => [p.kind === 'other' ? 0 : 1, p.remembered ? 1 : 0, runningCount(p) > 0 ? 0 : 1];
   return [...projects.values()].sort((a, b) => {
     const ra = rank(a);
     const rb = rank(b);

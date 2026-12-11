@@ -1,5 +1,5 @@
 {
-  "icon": "docker.svg",
+  "icon": "logo.svg",
   "vm": {
     "composefile": "docker-compose.yaml",
     "exposes": {
@@ -17,7 +17,7 @@
   },
   "ui": {
     "dashboard-tab": {
-      "title": "My Own Extension",
+      "title": "Pierview",
       "src": "index.html",
       "root": "ui"
     }
