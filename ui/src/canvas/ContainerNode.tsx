@@ -5,7 +5,7 @@ import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import {
   Box,
-  // Chip, // Metric badges
+  Chip, // Also used by the metric badges
   CircularProgress,
   IconButton,
   Paper,
@@ -90,8 +90,16 @@ function VolumeRow({ volume, size }: { volume: NodeVolume; size?: string }) {
   );
 }
 
+const PENDING_TEXT = {
+  added: 'Not deployed yet',
+  changed: 'Changed in the compose file',
+  removed: 'Removed from the compose file',
+};
+
 function ContainerNodeComponent({ data, selected }: NodeProps<ContainerNodeType>) {
-  const { container, title, name, volumes } = data;
+  const { container, title, name, volumes, pending } = data;
+  // Placeholders and removed services fade until deployed; their actions would act on nothing useful.
+  const faded = pending === 'added' || pending === 'removed';
   const { busy, request, dialog } = useContainerAction(container, name);
   const metrics = useCanvasMetricsContext();
   // const stats = metrics.stats.get(container.Id); // Metric badges
@@ -129,8 +137,11 @@ function ContainerNodeComponent({ data, selected }: NodeProps<ContainerNodeType>
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          cursor: 'pointer',
-          borderColor: selected ? 'primary.main' : undefined,
+          cursor: pending === 'added' ? 'default' : 'pointer',
+          borderColor: selected ? 'primary.main' : pending === 'changed' ? 'warning.main' : undefined,
+          borderStyle: faded ? 'dashed' : undefined,
+          opacity: faded ? 0.5 : 1,
+          transition: 'opacity 150ms',
         }}
       >
         <Box sx={{ height: CARD_HEIGHT, p: 1.5, display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
@@ -139,6 +150,15 @@ function ContainerNodeComponent({ data, selected }: NodeProps<ContainerNodeType>
             <Typography variant="subtitle2" noWrap title={name}>
               {title}
             </Typography>
+            {pending && (
+              <Chip
+                size="small"
+                variant="outlined"
+                color={pending === 'changed' ? 'warning' : 'default'}
+                label={pending === 'added' ? 'New' : pending === 'changed' ? 'Changed' : 'Removed'}
+                sx={{ height: 20, ml: 'auto !important', '& .MuiChip-label': { px: 0.75 } }}
+              />
+            )}
           </Stack>
           <Typography variant="body2" color="text.secondary" noWrap title={container.Image} sx={{ mt: 0.5 }}>
             {container.Image}
@@ -146,14 +166,19 @@ function ContainerNodeComponent({ data, selected }: NodeProps<ContainerNodeType>
           <Typography variant="caption" color="text.secondary" noWrap>
             {ports || container.Status}
           </Typography>
+          {pending && (
+            <Typography variant="caption" color={pending === 'changed' ? 'warning.main' : 'text.secondary'} noWrap>
+              {PENDING_TEXT[pending]}
+            </Typography>
+          )}
           <Stack direction="row" alignItems="center" sx={{ mt: 'auto' }}>
             {busy && <CircularProgress size={16} sx={{ mr: 1 }} />}
             {/* Metric badges: {running && stats && <StatsBadges stats={stats} />} */}
             <Box sx={{ flexGrow: 1 }} />
-            {!running && actionButton('start', 'Start', <PlayArrowIcon fontSize="small" />)}
-            {running && actionButton('stop', 'Stop', <StopIcon fontSize="small" />)}
-            {running && actionButton('restart', 'Restart', <RestartAltIcon fontSize="small" />)}
-            {actionButton('delete', 'Delete', <DeleteOutlineIcon fontSize="small" />)}
+            {!faded && !running && actionButton('start', 'Start', <PlayArrowIcon fontSize="small" />)}
+            {!faded && running && actionButton('stop', 'Stop', <StopIcon fontSize="small" />)}
+            {!faded && running && actionButton('restart', 'Restart', <RestartAltIcon fontSize="small" />)}
+            {pending !== 'added' && actionButton('delete', 'Delete', <DeleteOutlineIcon fontSize="small" />)}
           </Stack>
         </Box>
         {volumes.length > 0 && (

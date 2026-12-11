@@ -6,6 +6,15 @@
       "socket": "backend.sock"
     }
   },
+  "host": {
+    "binaries": [
+      {
+        "darwin": [{ "path": "/darwin/composefile" }],
+        "windows": [{ "path": "/windows/composefile.exe" }],
+        "linux": [{ "path": "/linux/composefile" }]
+      }
+    ]
+  },
   "ui": {
     "dashboard-tab": {
       "title": "My Own Extension",

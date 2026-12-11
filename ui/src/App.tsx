@@ -26,6 +26,8 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import RocketLaunchOutlinedIcon from '@mui/icons-material/RocketLaunchOutlined';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { Canvas } from './canvas/Canvas';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
@@ -34,16 +36,28 @@ import {
   PROJECT_ACTION_LABELS,
   useProjectAction,
 } from './hooks/useProjectAction';
+import { usePendingChanges } from './hooks/usePendingChanges';
 import { useProjects } from './hooks/useProjects';
+import { isPlaceholder, type PendingChanges } from './model/pending';
 import { KIND_LABELS, OTHER_PROJECT_ID, PRIMARY_PROJECT_ACTIONS, type Project } from './model/projects';
-import type { ContainerInfo } from './model/types';
+import { COMPOSE_SERVICE_LABEL, type ContainerInfo } from './model/types';
 import { PANEL_CSS_WIDTH, ServicePanel } from './panel/ServicePanel';
 import { AddProjectButton } from './projects/AddProjectButton';
 import { NotRunning } from './projects/NotRunning';
 import { ProjectsPage } from './projects/ProjectsPage';
-import { RunContainerButton } from './run/RunContainerButton';
+import { canAddService, RunContainerButton } from './run/RunContainerButton';
 
 type View = { page: 'projects' } | { page: 'canvas'; projectId: string };
+
+/** What a deploy would do, for the Deploy button's tooltip. */
+function deploySummary(p: PendingChanges): string {
+  const parts = [
+    p.added.length ? `create ${p.added.join(', ')}` : '',
+    p.changed.length ? `recreate ${p.changed.join(', ')}` : '',
+    p.removed.length ? `remove ${p.removed.join(', ')}` : '',
+  ].filter(Boolean);
+  return `Runs docker compose up -d${p.removed.length ? ' --remove-orphans' : ''}: ${parts.join('; ')}. Volumes are kept.`;
+}
 
 const SHOW_SYSTEM_KEY = 'show-system-v1';
 /** How long to wait for a just-started container to show up in the list before giving up on selecting it. */
@@ -80,12 +94,19 @@ export function App() {
       : (liveProject ??
         (lastProject.current?.id === view.projectId ? { ...lastProject.current, containers: [] } : undefined));
 
+  // What the compose files define that isn't deployed yet: faded nodes and a Deploy button on the canvas.
+  const pendingState = usePendingChanges(project);
   const projectActions = useProjectAction(project, {
     onDeleted: (id) => {
       remove(id);
       goProjects();
     },
+    onComposeSaved: pendingState.reload,
   });
+  // Placeholders for services not deployed yet have no container to show details for.
+  const selectNode = useCallback((id: string | null) => {
+    if (!id || !isPlaceholder(id)) setSelectedId(id);
+  }, []);
   const headerActions = projectActions.actions.filter((a) => PRIMARY_PROJECT_ACTIONS.includes(a));
   const moreActions = projectActions.actions.filter((a) => !PRIMARY_PROJECT_ACTIONS.includes(a));
   const pickMore = (fn: () => void) => () => {
@@ -116,9 +137,68 @@ export function App() {
     return () => clearTimeout(timer);
   }, [pendingSelect, containers]);
 
+  // A service just added to the open project: select its container once Compose has created it.
+  const [pendingService, setPendingService] = useState<string | null>(null);
+  const onAdded = useCallback(
+    (service: string) => {
+      setPendingService(service);
+      refresh();
+    },
+    [refresh],
+  );
+  useEffect(() => {
+    if (!pendingService) return;
+    const found = project?.containers.find((c) => c.Labels?.[COMPOSE_SERVICE_LABEL] === pendingService);
+    if (found) {
+      setSelectedId(found.Id);
+      setPendingService(null);
+      return;
+    }
+    const timer = setTimeout(() => setPendingService(null), PENDING_SELECT_MS);
+    return () => clearTimeout(timer);
+  }, [pendingService, project]);
+
   const runButton = (variant: 'contained' | 'outlined') => (
     <RunContainerButton containers={containers} onRun={onRun} variant={variant} />
   );
+  const addServiceButton = (p: Project, variant: 'contained' | 'outlined') => (
+    <RunContainerButton containers={containers} project={p} onAdded={onAdded} variant={variant} />
+  );
+  const deployButton = () => {
+    const { pending, count, deploying, progress, error: pendingError } = pendingState;
+    if (pendingError) {
+      return (
+        <Tooltip title={<Box sx={{ whiteSpace: 'pre-wrap' }}>{pendingError}</Box>}>
+          <Chip size="small" color="warning" variant="outlined" icon={<WarningAmberIcon />} label="Compose file has errors" />
+        </Tooltip>
+      );
+    }
+    if (!pending || (count === 0 && !deploying)) return null;
+    return (
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+        {deploying && (
+          <Typography variant="caption" color="text.secondary" noWrap title={progress ?? undefined} sx={{ maxWidth: 260 }}>
+            {progress ?? 'Deploying…'}
+          </Typography>
+        )}
+        <Tooltip title={deploySummary(pending)}>
+          <span>
+            <Button
+              variant="outlined"
+              color="warning"
+              size="small"
+              startIcon={deploying ? <CircularProgress size={14} color="inherit" /> : <RocketLaunchOutlinedIcon />}
+              disabled={deploying}
+              onClick={pendingState.deploy}
+              sx={{ flexShrink: 0 }}
+            >
+              {deploying ? 'Deploying…' : `Deploy changes (${count})`}
+            </Button>
+          </span>
+        </Tooltip>
+      </Stack>
+    );
+  };
   const addButton = (
     <Stack direction="row" spacing={1}>
       {runButton('outlined')}
@@ -155,7 +235,11 @@ export function App() {
     );
   } else if (!project || project.containers.length === 0) {
     body = project ? (
-      <NotRunning project={project} actions={projectActions} />
+      <NotRunning
+        project={project}
+        actions={projectActions}
+        addService={canAddService(project) ? addServiceButton(project, 'outlined') : undefined}
+      />
     ) : (
       <Typography color="text.secondary" sx={{ m: 'auto' }}>
         This project no longer exists.
@@ -169,8 +253,19 @@ export function App() {
           projectId={project.id}
           containers={project.containers}
           selectedId={selectedId}
-          onSelect={setSelectedId}
-          topRight={project.kind === 'other' ? runButton('contained') : undefined}
+          onSelect={selectNode}
+          placeholders={pendingState.pending?.placeholders}
+          pending={pendingState.pending?.byNode}
+          topRight={
+            project.kind === 'other' ? (
+              runButton('contained')
+            ) : canAddService(project) ? (
+              <Stack direction="row" spacing={1} alignItems="center">
+                {deployButton()}
+                {addServiceButton(project, 'outlined')}
+              </Stack>
+            ) : undefined
+          }
         />
         {/* Overlays the canvas rather than shrinking it, so the canvas viewport never jumps. */}
         <Slide direction="left" in={!!selected} mountOnEnter unmountOnExit>
@@ -247,6 +342,17 @@ export function App() {
             Logs
           </Button>
         )}
+        {projectActions.canShowComposeFile && (
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<DescriptionOutlinedIcon fontSize="small" />}
+            onClick={projectActions.openComposeFile}
+            sx={{ flexShrink: 0 }}
+          >
+            Compose file
+          </Button>
+        )}
         {headerActions.length > 0 && (
           <ButtonGroup variant="outlined" size="small" disabled={projectActions.busy} sx={{ flexShrink: 0 }}>
             {headerActions.map((action) => (
@@ -261,7 +367,7 @@ export function App() {
             ))}
           </ButtonGroup>
         )}
-        {(moreActions.length > 0 || projectActions.canShowComposeFile) && (
+        {moreActions.length > 0 && (
           <>
             <Tooltip title="More project actions">
               <IconButton aria-label="More project actions" onClick={(e) => setMoreAnchor(e.currentTarget)}>
@@ -269,14 +375,6 @@ export function App() {
               </IconButton>
             </Tooltip>
             <Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)}>
-              {projectActions.canShowComposeFile && (
-                <MenuItem onClick={pickMore(projectActions.openComposeFile)}>
-                  <ListItemIcon>
-                    <DescriptionOutlinedIcon fontSize="small" />
-                  </ListItemIcon>
-                  <ListItemText>View compose file</ListItemText>
-                </MenuItem>
-              )}
               {moreActions.map((action) => (
                 <MenuItem
                   key={action}

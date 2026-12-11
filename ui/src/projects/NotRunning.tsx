@@ -12,8 +12,15 @@ export function upCommand(project: Project): string | null {
   return `docker compose -p ${quote(project.name)} ${files.map((f) => `-f ${quote(f)}`).join(' ')} up -d`;
 }
 
+interface NotRunningProps {
+  project: Project;
+  actions: ProjectActionState;
+  /** A button that adds a service to the project, when that's possible. */
+  addService?: JSX.Element;
+}
+
 /** Canvas empty state for a project with no containers. */
-export function NotRunning({ project, actions }: { project: Project; actions: ProjectActionState }) {
+export function NotRunning({ project, actions, addService }: NotRunningProps) {
   const command = upCommand(project);
   const canStart = actions.actions.includes('up');
   const copy = async () => {
@@ -60,6 +67,7 @@ export function NotRunning({ project, actions }: { project: Project; actions: Pr
           </Paper>
         </>
       )}
+      {addService}
     </Stack>
   );
 }

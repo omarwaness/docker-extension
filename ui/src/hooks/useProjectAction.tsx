@@ -68,7 +68,7 @@ type OpenDialog = 'down' | 'delete' | 'logs' | 'compose' | null;
  */
 export function useProjectAction(
   project: Project | undefined,
-  { onDeleted }: { onDeleted?: (id: string) => void } = {},
+  { onDeleted, onComposeSaved }: { onDeleted?: (id: string) => void; onComposeSaved?: () => void } = {},
 ): ProjectActionState & { dialog: ReactElement } {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -162,7 +162,13 @@ export function useProjectAction(
       {project && name && (
         <>
           <ProjectLogsDialog project={project} name={name} open={open === 'logs'} onClose={close} />
-          <ComposeFileDialog project={project} name={name} open={open === 'compose'} onClose={close} />
+          <ComposeFileDialog
+            project={project}
+            name={name}
+            open={open === 'compose'}
+            onClose={close}
+            onSaved={onComposeSaved}
+          />
         </>
       )}
     </>

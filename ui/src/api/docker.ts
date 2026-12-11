@@ -11,6 +11,7 @@ import type {
 import { quote } from '../model/projects';
 import { recreateBody, type EnvVar } from '../model/recreate';
 import { createBody, type RunSpec } from '../model/runSpec';
+import { readHostFile, writeHostFile, type HostFile } from './hostFiles';
 
 // Relies on Docker Desktop being the host application; it won't work in a plain browser.
 export const ddClient = createDockerDesktopClient();
@@ -94,6 +95,170 @@ export async function composeAction(
     default:
       return runCompose([...project, action], onProgress);
   }
+}
+
+export interface AddServiceRequest {
+  /** Compose project name. */
+  project: string;
+  /** Every file the project runs with, in order; `file` is one of them. */
+  configFiles: string[];
+  file: string;
+  /** `file`'s content and hash as read (see `readHostFile`). */
+  original: HostFile;
+  /** `file` with the new service(s) in it. */
+  content: string;
+  /** The services to start. */
+  services: string[];
+  onProgress?: (line: string) => void;
+}
+
+/**
+ * Writes `content` to `file`, then checks that Compose accepts the project. If it doesn't, the original is put
+ * back and the error rethrown, so a bad edit never stays in the user's file.
+ */
+async function writeChecked(
+  project: string,
+  configFiles: string[],
+  file: string,
+  original: HostFile,
+  content: string,
+  rejected: string,
+): Promise<void> {
+  await writeHostFile(file, content, original.sha256);
+  try {
+    await runCompose(['-p', project, ...fileArgs(configFiles), 'config', '--quiet']);
+  } catch (err) {
+    const current = await readHostFile(file);
+    await writeHostFile(file, original.content, current.sha256);
+    throw { stderr: `${rejected}, so the file was left as it was:\n${errorMessage(err)}` };
+  }
+}
+
+/**
+ * Writes the new compose file (see `writeChecked`) and starts the new services with `up -d <service>…`,
+ * which pulls their images if needed. If only starting fails, the services stay in the file.
+ */
+export async function addComposeService({
+  project,
+  configFiles,
+  file,
+  original,
+  content,
+  services,
+  onProgress,
+}: AddServiceRequest): Promise<void> {
+  onProgress?.(`Saving ${file}…`);
+  await writeChecked(project, configFiles, file, original, content, 'Compose rejected the edited file');
+  const list = services.join(', ');
+  onProgress?.(`Starting ${list}…`);
+  try {
+    await runCompose(['-p', project, ...fileArgs(configFiles), 'up', '-d', ...services], onProgress);
+  } catch (err) {
+    throw { stderr: `${list} ${services.length > 1 ? 'were' : 'was'} added to the compose file but could not start:\n${errorMessage(err)}` };
+  }
+}
+
+export interface ServiceFileEdit {
+  file: string;
+  original: HostFile;
+  content: string;
+}
+
+/**
+ * Removes a service from a compose project: writes the edited files (`edits`), checks that Compose accepts the
+ * project (if not, every file is put back and the error rethrown), then force-removes every container of the
+ * service.
+ */
+export async function removeComposeService(
+  project: string,
+  configFiles: string[],
+  service: string,
+  edits: ServiceFileEdit[],
+): Promise<void> {
+  const done: ServiceFileEdit[] = [];
+  const restore = async () => {
+    for (const edit of done) {
+      const current = await readHostFile(edit.file).catch(() => null);
+      if (current) await writeHostFile(edit.file, edit.original.content, current.sha256).catch(() => undefined);
+    }
+  };
+  try {
+    for (const edit of edits) {
+      await writeHostFile(edit.file, edit.content, edit.original.sha256);
+      done.push(edit);
+    }
+    if (edits.length) await runCompose(['-p', project, ...fileArgs(configFiles), 'config', '--quiet']);
+  } catch (err) {
+    await restore();
+    throw { stderr: `Could not remove ${service} from the compose file, so it was left as it was:\n${errorMessage(err)}` };
+  }
+  const result = await ddClient.docker.cli.exec('ps', [
+    '-aq',
+    '--filter',
+    quote(`label=com.docker.compose.project=${project}`),
+    '--filter',
+    quote(`label=com.docker.compose.service=${service}`),
+  ]);
+  const ids = result.stdout.split(/\s+/).filter(Boolean);
+  if (ids.length) await ddClient.docker.cli.exec('rm', ['-f', ...ids]);
+}
+
+/**
+ * Saves an edited compose file without deploying it. Compose must accept the project afterwards, or the
+ * original is put back and the error rethrown (see `writeChecked`).
+ */
+export async function saveComposeFile(
+  project: string,
+  configFiles: string[],
+  file: string,
+  original: HostFile,
+  content: string,
+): Promise<void> {
+  await writeChecked(project, configFiles, file, original, content, 'Compose rejected the edited file');
+}
+
+/** One service as `compose config --format json` gives it (normalized), as far as the canvas needs it. */
+export interface ComposeServiceConfig {
+  image?: string;
+  depends_on?: Record<string, { condition?: string; restart?: boolean }>;
+  ports?: { published?: string | number; target: number; protocol?: string }[];
+}
+
+/** What the project's compose files define: each service's config hash (as Compose stamps it on containers). */
+export interface ComposeState {
+  hashes: Map<string, string>;
+  services: Record<string, ComposeServiceConfig>;
+}
+
+export async function composeState(name: string, configFiles: string[]): Promise<ComposeState> {
+  const args = ['-p', name, ...fileArgs(configFiles), 'config'];
+  const [hashed, json] = await Promise.all([
+    ddClient.docker.cli.exec('compose', [...args, '--hash', quote('*')]),
+    ddClient.docker.cli.exec('compose', [...args, '--format', 'json']),
+  ]);
+  const hashes = new Map<string, string>();
+  for (const line of hashed.stdout.split(/\r?\n/)) {
+    const [service, hash] = line.trim().split(/\s+/);
+    if (service && hash) hashes.set(service, hash);
+  }
+  const services = (json.parseJsonObject() as { services?: Record<string, ComposeServiceConfig> }).services ?? {};
+  return { hashes, services };
+}
+
+/**
+ * Brings the project in line with its compose files: `up -d` creates new services and recreates changed
+ * ones; with `removeOrphans`, containers of services no longer in the files are removed.
+ */
+export async function deployCompose(
+  name: string,
+  configFiles: string[],
+  removeOrphans: boolean,
+  onProgress?: (line: string) => void,
+): Promise<void> {
+  await runCompose(
+    ['-p', name, ...fileArgs(configFiles), 'up', '-d', ...(removeOrphans ? ['--remove-orphans'] : [])],
+    onProgress,
+  );
 }
 
 /** The project name Compose would use for these files. Fails if the files aren't valid. */

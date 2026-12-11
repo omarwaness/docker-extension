@@ -12,6 +12,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useTheme } from '@mui/material';
 import { useCanvasMetrics } from '../hooks/useCanvasMetrics';
+import type { PendingKind } from '../model/pending';
 import type { ContainerInfo } from '../model/types';
 import {
   buildGraph,
@@ -53,13 +54,27 @@ interface CanvasProps {
   onSelect: (id: string | null) => void;
   /** Shown in the canvas's top right corner, e.g. the Run container button. */
   topRight?: ReactNode;
+  /** Stand-ins for services in the compose files that have no container yet, drawn faded. */
+  placeholders?: ContainerInfo[];
+  /** Nodes (by ID) that differ from the compose files. */
+  pending?: Map<string, PendingKind>;
 }
 
-export function Canvas({ projectId, containers, selectedId, onSelect, topRight }: CanvasProps) {
+const NO_PLACEHOLDERS: ContainerInfo[] = [];
+
+export function Canvas({
+  projectId,
+  containers,
+  selectedId,
+  onSelect,
+  topRight,
+  placeholders = NO_PLACEHOLDERS,
+  pending,
+}: CanvasProps) {
   const theme = useTheme();
   const wrapper = useRef<HTMLDivElement>(null);
   // Initial nodes are built synchronously so `fitView` sees them on mount.
-  const [initial] = useState(() => buildGraph(projectId, containers, loadPositions()));
+  const [initial] = useState(() => buildGraph(projectId, [...containers, ...placeholders], loadPositions(), pending));
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(withSelection(initial.nodes, selectedId));
   // Edges only change when containers do: they can't be selected, dragged or deleted.
   const [edges, setEdges] = useState<CanvasEdge[]>(initial.edges);
@@ -67,19 +82,19 @@ export function Canvas({ projectId, containers, selectedId, onSelect, topRight }
 
   const rebuild = useCallback(
     (saved: SavedPositions) => {
-      const graph = buildGraph(projectId, containers, saved);
+      const graph = buildGraph(projectId, [...containers, ...placeholders], saved, pending);
       setNodes(withSelection(graph.nodes, selectedId));
       setEdges(graph.edges);
     },
-    [projectId, containers, selectedId, setNodes],
+    [projectId, containers, placeholders, pending, selectedId, setNodes],
   );
 
-  // Rebuild when containers change.
+  // Rebuild when containers or pending changes do.
   useEffect(() => {
     rebuild(loadPositions());
     // selectedId is applied by the effect below; rebuilding on it would be wasted work.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, containers]);
+  }, [projectId, containers, placeholders, pending]);
 
   /** Forgets this project's dragged positions and lays it out again. */
   const tidy = useCallback(() => {

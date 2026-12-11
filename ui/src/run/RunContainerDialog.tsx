@@ -27,12 +27,23 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import {
+  addComposeService,
   errorMessage,
   imageExposedPorts,
   listImages,
   runContainer,
   searchHub,
 } from '../api/docker';
+import { readHostFile, type HostFile } from '../api/hostFiles';
+import {
+  addService,
+  defaultServiceName,
+  newServices,
+  serviceFromSpec,
+  serviceYaml,
+  validateServiceName,
+} from '../model/composeEdit';
+import { HighlightedFileEditor } from './HighlightedFileEditor';
 import { emptySpec, RESTART_POLICIES, validate, type RunSpec } from '../model/runSpec';
 import type { HubSearchResult, ImageSummary } from '../model/types';
 
@@ -58,6 +69,14 @@ function formatSize(bytes: number): string {
 function withTag(ref: string): string {
   const last = ref.split('/').pop() ?? ref;
   return ref.includes('@') || last.includes(':') ? ref : `${ref}:latest`;
+}
+
+/** `name`, or `name-2`, `name-3`, … when the project already has it. */
+function uniqueName(name: string, taken: Set<string>): string {
+  if (!taken.has(name)) return name;
+  let i = 2;
+  while (taken.has(`${name}-${i}`)) i++;
+  return `${name}-${i}`;
 }
 
 // ── Rows editor ────────────────────────────────────────────────────────────────
@@ -119,16 +138,30 @@ function Rows<K extends string>({ title, rows, fields, errors, errorPrefix, disa
 
 // ── Dialog ─────────────────────────────────────────────────────────────────────
 
+/** The compose project a service is added to, instead of running a standalone container. */
+export interface ServiceTarget {
+  name: string;
+  /** The files the project runs with; the service is added to one of them (the first by default). */
+  configFiles: string[];
+  workingDir?: string;
+  /** Services the project already has, so a clash is caught early. */
+  services: Set<string>;
+}
+
 interface RunContainerDialogProps {
   open: boolean;
   /** Names of existing containers, so a clash is caught before Docker rejects it. */
   takenNames: Set<string>;
+  /** Set: add a service to this compose project (with a review step) rather than run a container. */
+  target?: ServiceTarget;
   onClose: () => void;
-  /** Called with the new container's ID once it is running. */
-  onRun: (id: string) => void;
+  /** Called with the new container's ID once it is running (no `target`). */
+  onRun?: (id: string) => void;
+  /** Called with the new service's name once it was added and started (`target`). */
+  onAdded?: (service: string) => void;
 }
 
-export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunContainerDialogProps) {
+export function RunContainerDialog({ open, takenNames, target, onClose, onRun, onAdded }: RunContainerDialogProps) {
   const [images, setImages] = useState<ImageSummary[]>([]);
   const [imagesLoading, setImagesLoading] = useState(false);
   const [input, setInput] = useState('');
@@ -141,6 +174,16 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Project mode, review step: the compose file as read (`original`) and with the service added (`review`,
+   * editable). The review uses `\n` line endings, as a textarea does; CRLF files get theirs back when saved.
+   */
+  const [original, setOriginal] = useState<HostFile | null>(null);
+  const [review, setReview] = useState<string | null>(null);
+  const originalText = useMemo(() => original?.content.replace(/\r\n/g, '\n') ?? '', [original]);
+  const [file, setFile] = useState('');
+  /** Project mode: the user typed a service name, so picking another image doesn't replace it. */
+  const [nameEdited, setNameEdited] = useState(false);
 
   // Start fresh each time the dialog opens.
   useEffect(() => {
@@ -153,6 +196,10 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
     setTouched(false);
     setProgress(null);
     setError(null);
+    setReview(null);
+    setOriginal(null);
+    setFile(target?.configFiles[0] ?? '');
+    setNameEdited(false);
     setImagesLoading(true);
     listImages()
       .then(setImages)
@@ -194,13 +241,22 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
   const imageRef =
     picked?.source === 'hub' ? `${picked.name}:${tag.trim() || 'latest'}` : picked ? picked.ref : '';
   const fullSpec = { ...spec, image: imageRef };
-  const errors = validate(fullSpec, takenNames);
+  const errors = validate(fullSpec, target ? new Set() : takenNames);
+  if (target) {
+    delete errors.name;
+    const nameError = validateServiceName(spec.name.trim(), target.services);
+    if (nameError) errors.name = nameError;
+  }
   const valid = Object.keys(errors).length === 0;
   const shown = touched ? errors : {};
 
   const pick = (value: Option | string | null) => {
     if (!value) return;
     setError(null);
+    if (target && !nameEdited) {
+      const ref = typeof value === 'string' ? value : value.group === 'Docker Hub' ? value.hub.name : value.image.ref;
+      setSpec((s) => ({ ...s, name: uniqueName(defaultServiceName(ref), target.services) }));
+    }
     if (typeof value === 'string') {
       const ref = value.trim();
       if (!ref) return;
@@ -231,6 +287,64 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
       .catch(() => undefined);
   };
 
+  /** Reads `path` and shows it with the service added, for review. */
+  const loadReview = async (path: string) => {
+    if (!target) return;
+    setRunning(true);
+    setError(null);
+    setProgress(`Reading ${path}…`);
+    try {
+      const read = await readHostFile(path);
+      const text = read.content.replace(/\r\n/g, '\n');
+      const snippet = serviceYaml(spec.name.trim(), serviceFromSpec(fullSpec, target.workingDir));
+      setOriginal(read);
+      setReview(addService(text, snippet).content);
+      setFile(path);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setRunning(false);
+      setProgress(null);
+    }
+  };
+
+  const toReview = () => {
+    setTouched(true);
+    if (!valid || !target) return;
+    void loadReview(file);
+  };
+
+  const add = async () => {
+    if (!target || review === null || !original || running) return;
+    setRunning(true);
+    setError(null);
+    try {
+      const added = newServices(originalText, review);
+      if (added.length === 0) throw new Error('The file has no new service to add.');
+      for (const name of added) {
+        const nameError = validateServiceName(name, target.services);
+        if (nameError) throw new Error(`Service "${name}": ${nameError}`);
+      }
+      const content = original.content.includes('\r\n') ? review.replace(/\r?\n/g, '\r\n') : review;
+      await addComposeService({
+        project: target.name,
+        configFiles: target.configFiles,
+        file,
+        original,
+        content,
+        services: added,
+        onProgress: setProgress,
+      });
+      onAdded?.(added[0]);
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setRunning(false);
+      setProgress(null);
+    }
+  };
+
   const run = async () => {
     setTouched(true);
     if (!valid || running) return;
@@ -242,7 +356,7 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
         pull: !localRefs.has(withTag(fullSpec.image)),
         onProgress: setProgress,
       });
-      onRun(id);
+      onRun?.(id);
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -342,6 +456,7 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
             onClick={() => {
               setPicked(null);
               setSpec(emptySpec());
+              setNameEdited(false);
               setTouched(false);
               setError(null);
             }}
@@ -363,16 +478,38 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
         )}
         <TextField
           size="small"
-          label="Container name"
-          placeholder="Random if empty"
+          label={target ? 'Service name' : 'Container name'}
+          placeholder={target ? undefined : 'Random if empty'}
+          required={!!target}
           value={spec.name}
           disabled={running}
           error={!!shown.name}
           helperText={shown.name}
-          onChange={(e) => set('name', e.target.value)}
+          onChange={(e) => {
+            setNameEdited(true);
+            set('name', e.target.value);
+          }}
           sx={{ flexGrow: 1 }}
         />
       </Stack>
+      {target && target.services.size > 0 && (
+        <Autocomplete
+          multiple
+          size="small"
+          options={[...target.services].sort()}
+          value={spec.dependsOn}
+          disabled={running}
+          onChange={(_e, value) => set('dependsOn', value)}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="Depends on"
+              placeholder={spec.dependsOn.length ? undefined : 'None'}
+              helperText="Started before this service, and shown as arrows on the canvas"
+            />
+          )}
+        />
+      )}
       <Rows
         title="Ports"
         rows={spec.ports}
@@ -407,7 +544,12 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
               title="Volumes"
               rows={spec.volumes}
               fields={[
-                { key: 'source', label: 'Volume or host path', placeholder: 'my-data or C:/data', width: 220 },
+                {
+                  key: 'source',
+                  label: 'Volume or host path',
+                  placeholder: target ? 'my-data or ./data' : 'my-data or C:/data',
+                  width: 220,
+                },
                 { key: 'target', label: 'Container path', placeholder: '/data' },
               ]}
               errors={shown}
@@ -447,11 +589,65 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
     </Stack>
   );
 
+  const reviewStep = target && review !== null && (
+    <Stack spacing={2}>
+      <Stack direction="row" spacing={1} alignItems="center">
+        {target.configFiles.length > 1 ? (
+          <TextField
+            select
+            size="small"
+            label="Add to"
+            value={file}
+            disabled={running}
+            onChange={(e) => void loadReview(e.target.value)}
+            sx={{ flexGrow: 1, minWidth: 0 }}
+          >
+            {target.configFiles.map((f) => (
+              <MenuItem key={f} value={f} sx={{ fontFamily: 'monospace' }}>
+                {f}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : (
+          <Typography variant="body2" color="text.secondary" noWrap sx={{ flexGrow: 1 }} title={file}>
+            <code>{file}</code>
+          </Typography>
+        )}
+        {!running && (
+          <Link
+            component="button"
+            variant="body2"
+            onClick={() => {
+              setReview(null);
+              setOriginal(null);
+              setError(null);
+            }}
+            sx={{ flexShrink: 0 }}
+          >
+            Back to settings
+          </Link>
+        )}
+      </Stack>
+      {original && (
+        <HighlightedFileEditor original={originalText} value={review} onChange={setReview} disabled={running} />
+      )}
+      <Typography variant="caption" color="text.secondary">
+        The previous version is saved next to it as <code>.bak</code>.
+      </Typography>
+    </Stack>
+  );
+
+  const primary = !target
+    ? { label: 'Run', onClick: run, disabled: !picked || running || (touched && !valid) }
+    : review === null
+      ? { label: 'Next', onClick: toReview, disabled: !picked || running || !file || (touched && !valid) }
+      : { label: 'Add & start', onClick: add, disabled: running || !review.trim() || !file };
+
   return (
     <Dialog open={open} onClose={running ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Run a container</DialogTitle>
+      <DialogTitle>{target ? `Add a service to ${target.name}` : 'Run a container'}</DialogTitle>
       <DialogContent>
-        <Box sx={{ pt: 1 }}>{configureStep || pickStep}</Box>
+        <Box sx={{ pt: 1 }}>{reviewStep || configureStep || pickStep}</Box>
         {error && (
           <Alert severity="error" sx={{ mt: 2, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
             {error}
@@ -470,8 +666,8 @@ export function RunContainerDialog({ open, takenNames, onClose, onRun }: RunCont
         <Button onClick={onClose} disabled={running}>
           Cancel
         </Button>
-        <Button variant="contained" onClick={run} disabled={!picked || running || (touched && !valid)}>
-          Run
+        <Button variant="contained" onClick={primary.onClick} disabled={primary.disabled}>
+          {primary.label}
         </Button>
       </DialogActions>
     </Dialog>
