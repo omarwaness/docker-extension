@@ -1,5 +1,9 @@
 # Plan: Visual infrastructure extension (Railway-style) in `my-extension/`
 
+> **Historical document.** This is the original design. Managed projects, the backend project store, Git import
+> and "Adopt project" were not built, and compose editing works directly on the user's files instead. For how the
+> extension works today, see [ARCHITECTURE.md](./ARCHITECTURE.md).
+
 ## Context
 The user wants their own Docker Desktop extension that works like a Railway-style project canvas:
 drag-and-drop services, connections and volumes on a canvas; full container management (actions,
