@@ -10,6 +10,14 @@ COPY backend/. .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go build -trimpath -ldflags="-s -w" -o bin/service
+# composefile runs on the host (see metadata.json "host"). Docker Desktop has one path per OS, so the darwin
+# and linux builds follow the image's architecture; Windows on Arm runs the amd64 build.
+ARG TARGETARCH
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o bin/host/windows/composefile.exe ./cmd/composefile && \
+    GOOS=darwin GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o bin/host/darwin/composefile ./cmd/composefile && \
+    GOOS=linux GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o bin/host/linux/composefile ./cmd/composefile
 
 FROM --platform=$BUILDPLATFORM node:24-alpine AS client-builder
 RUN apk add --no-cache --upgrade ca-certificates 'ca-certificates-bundle>=20261020-r0'
@@ -44,6 +52,7 @@ LABEL org.opencontainers.image.title="My own extension" \
     com.docker.extension.changelog=""
 
 COPY --from=builder /backend/bin/service /
+COPY --from=builder --chmod=0755 /backend/bin/host/ /
 COPY docker-compose.yaml .
 COPY metadata.json .
 COPY docker.svg .

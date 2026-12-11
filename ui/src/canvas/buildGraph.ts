@@ -1,5 +1,6 @@
 import { Graph, layout } from '@dagrejs/dagre';
 import { MarkerType, type Edge, type Node, type XYPosition } from '@xyflow/react';
+import type { PendingKind } from '../model/pending';
 import { containerName } from '../model/projects';
 import {
   COMPOSE_DEPENDS_ON_LABEL,
@@ -18,7 +19,14 @@ export type NodeVolume = {
   destination: string;
 };
 
-export type ContainerNodeData = { container: ContainerInfo; title: string; name: string; volumes: NodeVolume[] };
+export type ContainerNodeData = {
+  container: ContainerInfo;
+  title: string;
+  name: string;
+  volumes: NodeVolume[];
+  /** Set when the node differs from the compose files (see `pendingChanges`). */
+  pending?: PendingKind;
+};
 export type ContainerNode = Node<ContainerNodeData, 'container'>;
 export type CanvasNode = ContainerNode;
 export type CanvasEdge = Edge;
@@ -106,11 +114,13 @@ function dagrePositions(nodes: { id: string; height: number }[], edges: CanvasEd
 /**
  * Builds React Flow nodes and dependency edges for one project's containers. With dependencies the
  * layout comes from dagre; without any it is a plain grid. Saved positions (from user drags) win.
+ * `pending` marks nodes (by container ID) that differ from the compose files.
  */
 export function buildGraph(
   projectId: string,
   containers: ContainerInfo[],
   saved: SavedPositions,
+  pending?: Map<string, PendingKind>,
 ): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
   const edges = buildEdges(containers);
   const items = containers
@@ -137,7 +147,7 @@ export function buildGraph(
       saved[`${projectId}/${name}`] ??
         auto?.get(c.Id) ?? { x: (i % columns) * (CARD_WIDTH + GAP), y: rowTops[Math.floor(i / columns)] },
     ),
-    data: { container: c, title, name, volumes },
+    data: { container: c, title, name, volumes, pending: pending?.get(c.Id) },
   }));
   return { nodes, edges };
 }

@@ -7,6 +7,8 @@ export interface RunSpec {
   volumes: { source: string; target: string }[];
   restart: RestartPolicy;
   command: string;
+  /** Compose services this one starts after (`depends_on`); only used when adding a service to a project. */
+  dependsOn: string[];
 }
 
 export type RestartPolicy = 'no' | 'unless-stopped' | 'always' | 'on-failure';
@@ -20,6 +22,7 @@ export const emptySpec = (image = ''): RunSpec => ({
   volumes: [],
   restart: 'no',
   command: '',
+  dependsOn: [],
 });
 
 /** Splits a command line on spaces, keeping "double" or 'single' quoted parts together. */
