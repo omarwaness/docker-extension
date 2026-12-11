@@ -49,7 +49,9 @@ export function ProjectLogsDialog({ project, name, open, onClose }: ProjectDialo
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+        <Button variant="outlined" onClick={onClose}>
+          Close
+        </Button>
       </DialogActions>
     </Dialog>
   );
@@ -166,21 +168,15 @@ export function ComposeFileDialog({ project, name, open, onClose, onSaved }: Pro
             <ToggleButton value="resolved">Resolved</ToggleButton>
           </ToggleButtonGroup>
         </Stack>
-        {view === 'file' &&
-          (files.length > 1 ? (
-            <Tabs value={file} onChange={(_e, f: string) => !editing && setFile(f)} variant="scrollable" sx={{ mt: 1 }}>
-              {files.map((f) => (
-                <Tab key={f} value={f} label={f.split(/[\\/]/).pop()} title={f} disabled={editing && f !== file} />
-              ))}
-            </Tabs>
-          ) : (
-            <Typography variant="caption" color="text.secondary" noWrap title={file} sx={{ display: 'block', fontFamily: 'monospace' }}>
-              {file}
-            </Typography>
-          ))}
+        {view === 'file' && files.length > 1 && (
+          <Tabs value={file} onChange={(_e, f: string) => !editing && setFile(f)} variant="scrollable" sx={{ mt: 1 }}>
+            {files.map((f) => (
+              <Tab key={f} value={f} label={f.split(/[\\/]/).pop()} disabled={editing && f !== file} />
+            ))}
+          </Tabs>
+        )}
         {view === 'resolved' && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-            The whole project as Compose reads it: variables filled in, defaults added. Read only.
           </Typography>
         )}
       </DialogTitle>
@@ -194,12 +190,18 @@ export function ComposeFileDialog({ project, name, open, onClose, onSaved }: Pro
       </DialogContent>
       <DialogActions>
         {saving && <CircularProgress size={16} sx={{ mr: 'auto', ml: 2 }} />}
+        {!editing && view === 'file' && (
+          <Button startIcon={<EditOutlinedIcon />} onClick={() => setDraft(text)} disabled={!hostFile}>
+            Edit
+          </Button>
+        )}
         <Button onClick={copy} disabled={loading}>
           Copy
         </Button>
         {editing ? (
           <>
             <Button
+              variant="outlined"
               onClick={() => {
                 setDraft(null);
                 setError(null);
@@ -213,16 +215,9 @@ export function ComposeFileDialog({ project, name, open, onClose, onSaved }: Pro
             </Button>
           </>
         ) : (
-          <>
-            {view === 'file' && (
-              <Button startIcon={<EditOutlinedIcon />} onClick={() => setDraft(text)} disabled={!hostFile}>
-                Edit
-              </Button>
-            )}
-            <Button variant="contained" onClick={onClose}>
-              Close
-            </Button>
-          </>
+          <Button variant="outlined" onClick={onClose}>
+            Close
+          </Button>
         )}
       </DialogActions>
     </Dialog>

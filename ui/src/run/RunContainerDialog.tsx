@@ -663,7 +663,7 @@ export function RunContainerDialog({ open, takenNames, target, onClose, onRun, o
             </Typography>
           </Stack>
         )}
-        <Button onClick={onClose} disabled={running}>
+        <Button variant="outlined" onClick={onClose} disabled={running}>
           Cancel
         </Button>
         <Button variant="contained" onClick={primary.onClick} disabled={primary.disabled}>

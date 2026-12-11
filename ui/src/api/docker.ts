@@ -315,20 +315,55 @@ export async function pickComposeFile(): Promise<string | null> {
   return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
 }
 
-/** Calls `onEvent` for every container event; returns a function that stops watching. */
+/**
+ * Calls `onEvent` for every container event; returns a function that stops watching.
+ * If the stream ends or fails (e.g. Docker Desktop restarts the engine), it reconnects with backoff and
+ * calls `onEvent` once on reconnect so callers refresh whatever they missed meanwhile.
+ */
 export function watchContainerEvents(onEvent: () => void): () => void {
-  const process = ddClient.docker.cli.exec(
-    'events',
-    ['--filter', 'type=container', '--format', '"{{json .}}"'],
-    {
+  let stopped = false;
+  let delay = 1000;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let process: { close(): void } | undefined;
+
+  const reconnect = () => {
+    if (stopped || retry) return;
+    // Schedule first: closing the old process may fire its onClose, which re-enters here.
+    retry = setTimeout(() => {
+      retry = undefined;
+      connect(true);
+    }, delay);
+    delay = Math.min(delay * 2, 30000);
+    const old = process;
+    process = undefined;
+    old?.close();
+  };
+
+  const connect = (isRetry: boolean) => {
+    if (stopped) return;
+    process = ddClient.docker.cli.exec('events', ['--filter', 'type=container', '--format', '"{{json .}}"'], {
       stream: {
-        onOutput: () => onEvent(),
-        onError: (err: unknown) => console.error('docker events error', err),
+        onOutput: () => {
+          delay = 1000;
+          onEvent();
+        },
+        onError: (err: unknown) => {
+          console.error('docker events error', err);
+          reconnect();
+        },
+        onClose: () => reconnect(),
         splitOutputLines: true,
       },
-    },
-  );
-  return () => process.close();
+    });
+    if (isRetry) onEvent();
+  };
+
+  connect(false);
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+    process?.close();
+  };
 }
 
 export async function inspectContainer(id: string): Promise<ContainerInspect> {

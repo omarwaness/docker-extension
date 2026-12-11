@@ -262,7 +262,7 @@ export function App() {
             ) : canAddService(project) ? (
               <Stack direction="row" spacing={1} alignItems="center">
                 {deployButton()}
-                {addServiceButton(project, 'outlined')}
+                {addServiceButton(project, 'contained')}
               </Stack>
             ) : undefined
           }
@@ -276,7 +276,7 @@ export function App() {
               right: 0,
               bottom: 0,
               width: PANEL_CSS_WIDTH,
-              boxShadow: 8,
+              boxShadow: 2,
               zIndex: 10,
             }}
           >
