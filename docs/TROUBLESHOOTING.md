@@ -10,7 +10,7 @@ server (`docker extension dev ui-source`) and the server isn't running. Either r
 or switch back to the built UI:
 
 ```shell
-docker extension dev reset awesome-inc/my-own-extension:latest
+docker extension dev reset omarwaness/pierview:latest
 ```
 
 Then close and reopen the Docker Desktop dashboard.
@@ -23,7 +23,7 @@ are inside the image, so rebuild with `make update-extension`.
 **Seeing the backend's logs.** Turn on "Show system containers" (in the extension or in Docker Desktop's
 settings), then open the backend container's logs. Every request is logged as JSON.
 
-**Opening DevTools.** Run `docker extension dev debug awesome-inc/my-own-extension:latest`, then click the tab.
+**Opening DevTools.** Run `docker extension dev debug omarwaness/pierview:latest`, then click the tab.
 `dev reset` turns this off again.
 
 ## Using the extension

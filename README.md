@@ -1,6 +1,9 @@
-# My Own Extension
+# Pierview: Container Canvas
 
-A Docker Desktop extension that shows your Compose projects and containers as a canvas and lets you manage them
+<img src="logo.svg" alt="Pierview logo" width="96">
+
+
+Pierview is a Docker Desktop extension that shows your Compose projects and containers as a canvas and lets you manage them
 without leaving Docker Desktop: start and stop projects, edit compose files, add services, read logs and metrics,
 change environment variables and browse databases.
 
@@ -37,13 +40,20 @@ make install-extension
 or, without `make`:
 
 ```shell
+docker build -t omarwaness/pierview:latest .
+docker extension install omarwaness/pierview:latest
+```
+
+update
+
+```shell
 docker build -t awesome-inc/my-own-extension:latest .
-docker extension install awesome-inc/my-own-extension:latest
+docker extension update awesome-inc/my-own-extension:latest
 ```
 
 After changing the code, rebuild and update in place with `make update-extension`. `docker extension install`
 fails if the extension is already installed. To remove it, run
-`docker extension rm awesome-inc/my-own-extension:latest`.
+`docker extension rm omarwaness/pierview:latest`.
 
 ## Project layout
 
@@ -71,15 +81,15 @@ pnpm run dev
 In another terminal, point Docker Desktop at the dev server, and optionally open Chrome DevTools when the tab opens:
 
 ```shell
-docker extension dev ui-source awesome-inc/my-own-extension:latest http://localhost:3000
-docker extension dev debug awesome-inc/my-own-extension:latest
+docker extension dev ui-source omarwaness/pierview:latest http://localhost:3000
+docker extension dev debug omarwaness/pierview:latest
 ```
 
 When you're done, stopping the dev server isn't enough: Docker Desktop keeps loading `localhost:3000` and shows a
 blank page. Switch back to the built UI with:
 
 ```shell
-docker extension dev reset awesome-inc/my-own-extension:latest
+docker extension dev reset omarwaness/pierview:latest
 make update-extension
 ```
 

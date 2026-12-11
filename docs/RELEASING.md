@@ -1,7 +1,7 @@
 # Releasing
 
-How to cut a release and publish the extension image. The image name below, `awesome-inc/my-own-extension`, is
-still the template's; replace it everywhere (Makefile, README, docs) once the real Docker Hub repository exists.
+How to cut a release and publish the extension image, `omarwaness/pierview` on Docker Hub. If the Docker Hub
+repository has another name, change `IMAGE` in the Makefile and the commands in these docs.
 
 ## Versioning
 
@@ -30,10 +30,12 @@ The version is recorded in three places; keep them in step:
 2. **Image labels are filled in** (`Dockerfile`, final stage). The Marketplace needs them:
    - `org.opencontainers.image.title`, `description` and `vendor`.
    - `com.docker.desktop.extension.icon`: a URL to the icon.
-   - `com.docker.extension.screenshots`: a JSON list of `{"alt": …, "url": …}`.
+   - `com.docker.extension.screenshots`: a JSON list of `{"alt": …, "url": …}`, at public URLs. Required;
+     Docker recommends 2400×1600 px.
    - `com.docker.extension.detailed-description`: HTML.
    - `com.docker.extension.publisher-url` and `com.docker.extension.additional-urls` (JSON, e.g. docs and issues).
-   - `com.docker.extension.categories`.
+   - `com.docker.extension.categories`: at most two, from Docker's list (currently
+     `container-orchestration,database`).
    - `com.docker.extension.changelog`: HTML, the notes for this version only.
 3. **Update [CHANGELOG.md](../CHANGELOG.md):** move "Unreleased" under the new version and date, and paste the same
    notes into the `changelog` label.
@@ -42,10 +44,12 @@ The version is recorded in three places; keep them in step:
 
    ```shell
    make update-extension
-   docker extension validate awesome-inc/my-own-extension:latest
+   docker extension validate omarwaness/pierview:latest
    ```
 
-   `validate` checks `metadata.json` and the required labels.
+   `validate` checks `metadata.json` and the required labels, and that the icon and link URLs load. So push
+   `logo.svg` and `CHANGELOG.md` to `main` first, and keep the repository public. Locally it also flags the
+   `latest` tag and a single-platform image; the push in step 7 fixes both.
 6. **Commit, tag and push:**
 
    ```shell
@@ -67,13 +71,13 @@ The version is recorded in three places; keep them in step:
 
    ```shell
    docker buildx build --push --builder=buildx-multi-arch --platform=linux/amd64,linux/arm64 \
-     --tag=awesome-inc/my-own-extension:latest .
+     --tag=omarwaness/pierview:latest .
    ```
 
 8. **Create a GitHub release** from the tag, with the changelog notes. Users can then install with:
 
    ```shell
-   docker extension install awesome-inc/my-own-extension:X.Y.Z
+   docker extension install omarwaness/pierview:X.Y.Z
    ```
 
 9. **Marketplace (optional):** submit the image at <https://www.docker.com/products/extensions/submissions/>. Docker

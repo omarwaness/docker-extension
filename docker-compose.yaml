@@ -1,5 +1,5 @@
 services:
-  my-extension:
+  pierview:
     image: ${DESKTOP_PLUGIN_IMAGE}
     volumes:
       # The Desktop VM's own Docker socket. The backend creates containers through it so Docker Desktop
