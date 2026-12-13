@@ -6,6 +6,8 @@ releases are made.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
 ### Added
 
 - **Edit a Compose service's variables** ([#13](https://github.com/omarwaness/docker-extension/issues/13)). In the
