@@ -1,4 +1,4 @@
-IMAGE?=omarwaness/pierview
+IMAGE?=omarwaness/open-canvas
 TAG?=latest
 
 BUILDER=buildx-multi-arch

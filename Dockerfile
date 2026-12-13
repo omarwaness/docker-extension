@@ -39,13 +39,13 @@ RUN pnpm run build
 
 FROM alpine
 RUN apk add --no-cache --upgrade ca-certificates 'ca-certificates-bundle>=20261020-r0'
-LABEL org.opencontainers.image.title="Pierview" \
-    org.opencontainers.image.description="Container Canvas: see and manage your Compose projects and containers on a visual canvas." \
+LABEL org.opencontainers.image.title="Open Canvas" \
+    org.opencontainers.image.description="See and manage your Compose projects and containers on a visual canvas." \
     org.opencontainers.image.vendor="omarwaness" \
     com.docker.desktop.extension.api.version="0.4.2" \
     com.docker.extension.screenshots="" \
     com.docker.desktop.extension.icon="https://raw.githubusercontent.com/omarwaness/docker-extension/main/logo.svg" \
-    com.docker.extension.detailed-description="<p><b>Pierview: Container Canvas</b> shows your Compose projects and containers as a visual canvas and lets you manage them without leaving Docker Desktop.</p><ul><li>Compose projects, Dev Containers, Testcontainers and standalone containers, grouped automatically</li><li>A canvas per project, with services joined by their dependencies</li><li>Start, stop, restart, down and recreate whole projects</li><li>Edit compose files safely, see pending changes, and deploy them</li><li>Run containers and add services to a project</li><li>Logs, metrics and editable environment variables per container</li><li>A database viewer for PostgreSQL, MySQL/MariaDB, Redis and MongoDB</li></ul>" \
+    com.docker.extension.detailed-description="<p><b>Open Canvas</b> shows your Compose projects and containers as a visual canvas and lets you manage them without leaving Docker Desktop.</p><ul><li>Compose projects, Dev Containers, Testcontainers and standalone containers, grouped automatically</li><li>A canvas per project, with services joined by their dependencies</li><li>Start, stop, restart, down and recreate whole projects</li><li>Edit compose files safely, see pending changes, and deploy them</li><li>Run containers and add services to a project</li><li>Logs, metrics and editable environment variables per container</li><li>A database viewer for PostgreSQL, MySQL/MariaDB, Redis and MongoDB</li></ul>" \
     com.docker.extension.publisher-url="https://github.com/omarwaness/docker-extension" \
     com.docker.extension.additional-urls="[{\"title\":\"Documentation\",\"url\":\"https://github.com/omarwaness/docker-extension#readme\"},{\"title\":\"Support\",\"url\":\"https://github.com/omarwaness/docker-extension/issues\"},{\"title\":\"Changelog\",\"url\":\"https://github.com/omarwaness/docker-extension/blob/main/CHANGELOG.md\"}]" \
     com.docker.extension.categories="container-orchestration,database" \

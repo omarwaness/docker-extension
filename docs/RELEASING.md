@@ -1,6 +1,6 @@
 # Releasing
 
-How to cut a release and publish the extension image, `omarwaness/pierview` on Docker Hub. If the Docker Hub
+How to cut a release and publish the extension image, `omarwaness/open-canvas` on Docker Hub. If the Docker Hub
 repository has another name, change `IMAGE` in the Makefile and the commands in these docs.
 
 ## Versioning
@@ -44,7 +44,7 @@ The version is recorded in three places; keep them in step:
 
    ```shell
    make update-extension
-   docker extension validate omarwaness/pierview:latest
+   docker extension validate omarwaness/open-canvas:latest
    ```
 
    `validate` checks `metadata.json` and the required labels, and that the icon and link URLs load. So push
@@ -71,13 +71,13 @@ The version is recorded in three places; keep them in step:
 
    ```shell
    docker buildx build --push --builder=buildx-multi-arch --platform=linux/amd64,linux/arm64 \
-     --tag=omarwaness/pierview:latest .
+     --tag=omarwaness/open-canvas:latest .
    ```
 
 8. **Create a GitHub release** from the tag, with the changelog notes. Users can then install with:
 
    ```shell
-   docker extension install omarwaness/pierview:X.Y.Z
+   docker extension install omarwaness/open-canvas:X.Y.Z
    ```
 
 9. **Marketplace (optional):** submit the image at <https://www.docker.com/products/extensions/submissions/>. Docker
