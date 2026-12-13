@@ -16,7 +16,7 @@ The version is recorded in three places; keep them in step:
 
 - `ui/package.json` → `"version"`.
 - The Git tag.
-- The image tag passed to `make push-extension tag=X.Y.Z`.
+- The image tag passed to `make push-extension TAG=X.Y.Z`.
 
 ## Checklist
 
@@ -63,15 +63,16 @@ The version is recorded in three places; keep them in step:
 
    ```shell
    docker login
-   make push-extension tag=X.Y.Z
+   make push-extension TAG=X.Y.Z
    ```
 
-   If users install without a tag, also move `latest`. The Makefile won't do it, because `latest` already exists
-   after the first release, so push it directly:
+   The variable is uppercase `TAG`; a lowercase `tag=` is ignored and the image is pushed as `latest`.
+
+   Then move `latest` to the new version, so `docker extension install omarwaness/open-canvas` without a tag gets
+   it. This points the tag at the image just pushed, without rebuilding:
 
    ```shell
-   docker buildx build --push --builder=buildx-multi-arch --platform=linux/amd64,linux/arm64 \
-     --tag=omarwaness/open-canvas:latest .
+   docker buildx imagetools create -t omarwaness/open-canvas:latest omarwaness/open-canvas:X.Y.Z
    ```
 
 8. **Create a GitHub release** from the tag, with the changelog notes. Users can then install with:
@@ -80,8 +81,49 @@ The version is recorded in three places; keep them in step:
    docker extension install omarwaness/open-canvas:X.Y.Z
    ```
 
-9. **Marketplace (optional):** submit the image at <https://www.docker.com/products/extensions/submissions/>. Docker
-   reviews the labels, screenshots and behaviour; later versions are picked up from new image tags.
+9. **Marketplace:** once the extension is listed, there is nothing to submit for a new version. See
+   [Marketplace submission](#marketplace-submission) for the first listing.
+
+## Releasing an update
+
+After the first release you don't submit again. For each new version:
+
+1. Bump the version in `ui/package.json`, and move "Unreleased" in [CHANGELOG.md](../CHANGELOG.md) under the new
+   version, with the same notes in the `changelog` label.
+2. Commit, tag (`vX.Y.Z`) and push, as in the checklist.
+3. Publish the image and move `latest`:
+
+   ```shell
+   make push-extension TAG=X.Y.Z
+   docker buildx imagetools create -t omarwaness/open-canvas:latest omarwaness/open-canvas:X.Y.Z
+   ```
+
+Docker Hub users and the Marketplace pick up the highest semver tag; nothing else is needed.
+
+## Marketplace submission
+
+**To do.** 1.0.0 is published on Docker Hub but not yet listed in the Marketplace. New submissions are paused while
+Docker reviews Marketplace security, and the submissions repository only lets collaborators open issues. Check
+<https://docs.docker.com/extensions/extensions-sdk/extensions/publish/> for when they reopen, or ask
+<extensions@docker.com>.
+
+When submissions are open again:
+
+1. Go to <https://github.com/docker/extensions-submissions/issues/new/choose> and pick **"Submit to extension
+   marketplace"**.
+2. Fill in the form:
+   - **Title:** `[Submission]: Open Canvas`
+   - **Docker Hub repository name:** `omarwaness/open-canvas`, with no tag. The highest semver tag is validated.
+   - **Terms of services:** read the
+     [developer agreement](https://www.docker.com/legal/extensions_marketplace_developer_agreement/), then tick
+     the box.
+3. Submit the issue. A bot validates the image; on success the issue gets the `validation/succeeded` label and
+   Docker approves the listing. Failures are posted as comments: fix them, push a new version tag and validation
+   runs again. Docker contacts you at your Docker Hub account's email.
+4. Once listed, Docker Desktop may take up to 12 hours to show it (it caches the Marketplace list); restarting
+   Docker Desktop refreshes it.
+
+Until then, users install it with `docker extension install omarwaness/open-canvas`.
 
 ## After releasing
 
