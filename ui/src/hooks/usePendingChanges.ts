@@ -13,7 +13,8 @@ export interface PendingState {
   progress: string | null;
   /** Compares again, e.g. after the compose file was saved. */
   reload: () => void;
-  deploy: () => Promise<void>;
+  /** Resolves to whether it deployed: false if it failed, or there was nothing it could deploy. */
+  deploy: () => Promise<boolean>;
 }
 
 /**
@@ -59,15 +60,17 @@ export function usePendingChanges(project: Project | undefined): PendingState {
 
   const reload = useCallback(() => setReloads((n) => n + 1), []);
 
-  const deploy = async () => {
-    if (!name || !pending || deploying) return;
+  const deploy = async (): Promise<boolean> => {
+    if (!name || !pending || deploying) return false;
     setDeploying(true);
     setProgress(null);
     try {
       await deployCompose(name, files, pending.removed.length > 0, setProgress);
       ddClient.desktopUI.toast.success(`Deployed the changes to ${name}`);
+      return true;
     } catch (err) {
       ddClient.desktopUI.toast.error(`Failed to deploy ${name}: ${errorMessage(err)}`);
+      return false;
     } finally {
       setDeploying(false);
       setProgress(null);

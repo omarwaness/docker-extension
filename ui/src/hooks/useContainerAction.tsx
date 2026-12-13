@@ -16,24 +16,8 @@ import {
 import { containerAction, ddClient, errorMessage, removeComposeService, type ServiceFileEdit } from '../api/docker';
 import { readHostFile } from '../api/hostFiles';
 import { removeService } from '../model/composeEdit';
-import {
-  COMPOSE_CONFIG_FILES_LABEL,
-  COMPOSE_PROJECT_LABEL,
-  COMPOSE_SERVICE_LABEL,
-  type ContainerAction,
-  type ContainerInfo,
-} from '../model/types';
-
-/** The compose service a container runs, when its project's files are known (so it can be removed from them). */
-function composeService(container: ContainerInfo) {
-  const labels = container.Labels ?? {};
-  const project = labels[COMPOSE_PROJECT_LABEL];
-  const service = labels[COMPOSE_SERVICE_LABEL];
-  const configFiles = (labels[COMPOSE_CONFIG_FILES_LABEL] ?? '').split(',').map((f) => f.trim()).filter(Boolean);
-  // Extensions' own backends are compose projects too, but not the user's to edit.
-  if (!project || !service || configFiles.length === 0 || project.endsWith('-desktop-extension')) return null;
-  return { project, service, configFiles };
-}
+import { composeServiceOf } from '../model/projects';
+import type { ContainerAction, ContainerInfo } from '../model/types';
 
 /** What removing the service from the compose files would change, worked out when the dialog opens. */
 type Plan =
@@ -53,7 +37,7 @@ export function useContainerAction(container: ContainerInfo, name: string) {
   const [fromFile, setFromFile] = useState(true);
   const [plan, setPlan] = useState<Plan>({ state: 'loading' });
   const running = container.State === 'running';
-  const compose = composeService(container);
+  const compose = composeServiceOf(container);
   const configKey = compose ? `${compose.project}/${compose.service}/${compose.configFiles.join(',')}` : '';
 
   // Read the compose files when the dialog opens, to show what would be removed.

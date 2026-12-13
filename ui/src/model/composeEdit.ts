@@ -86,7 +86,7 @@ export function parseServiceYaml(text: string): { name: string; doc: Document } 
 }
 
 /** Indentation the file already uses, so adding a service doesn't reformat the rest of it. */
-function styleOf(source: string): ToStringOptions {
+export function styleOf(source: string): ToStringOptions {
   const indent = /^[^\s#][^\n]*:[ \t]*(?:#[^\n]*)?\n(?:[ \t]*(?:#[^\n]*)?\n)*( +)[^\s-]/m.exec(source)?.[1].length ?? 2;
   // `key:\n- item` (sequence at the key's own indentation) rather than `key:\n  - item`.
   const indentSeq = !/^( *)[^\s#-][^\n]*:[ \t]*\n\1- /m.test(source);
@@ -106,13 +106,13 @@ function namedVolumes(service: unknown): string[] {
   return [...new Set(names.filter(isNamedVolume))];
 }
 
-const lineStart = (src: string, pos: number) => src.lastIndexOf('\n', pos - 1) + 1;
+export const lineStart = (src: string, pos: number) => src.lastIndexOf('\n', pos - 1) + 1;
 
 /**
  * `src` with `block` (YAML lines at indentation 0, `\n`-separated) appended as the last entries of the block
  * map `map`, at the indentation of its existing keys. Null when `map` isn't a block map with entries.
  */
-function appendToMap(src: string, map: unknown, block: string): string | null {
+export function appendToMap(src: string, map: unknown, block: string): string | null {
   if (!isMap(map) || map.flow || map.items.length === 0 || !map.range) return null;
   const firstKey = map.items[0].key as { range?: [number, number, number] } | null;
   if (!firstKey?.range) return null;
@@ -205,8 +205,8 @@ export function serviceNames(source: string): string[] {
   return isMap(services) ? services.items.map((p) => (isScalar(p.key) ? String(p.key.value) : '')).filter(Boolean) : [];
 }
 
-type Range = [number, number];
-type AnyNode = { range?: [number, number, number] | null } | null | undefined;
+export type Range = [number, number];
+export type AnyNode = { range?: [number, number, number] | null } | null | undefined;
 
 /** Other services that list `name` under `depends_on`. */
 export function dependantsOf(source: string, name: string): string[] {
@@ -224,7 +224,7 @@ export function dependantsOf(source: string, name: string): string[] {
  * The whole lines from `start` to `end` (plus comment lines right above at the same indentation), when nothing
  * else shares them: only whitespace or `- ` before `start` on its line, only whitespace or a comment after `end`.
  */
-function wholeLines(src: string, start: number, end: number): Range | null {
+export function wholeLines(src: string, start: number, end: number): Range | null {
   const first = lineStart(src, start);
   if (!/^[ \t]*(- )?$/.test(src.slice(first, start))) return null;
   const nl = src.indexOf('\n', end > 0 && src[end - 1] === '\n' ? end - 1 : end);
@@ -241,7 +241,7 @@ function wholeLines(src: string, start: number, end: number): Range | null {
 }
 
 /** Lines of a map entry (key through value). */
-function pairLines(src: string, key: AnyNode, value: AnyNode): Range | null {
+export function pairLines(src: string, key: AnyNode, value: AnyNode): Range | null {
   if (!key?.range) return null;
   const end = value?.range ? value.range[1] : key.range[1];
   return wholeLines(src, key.range[0], end);

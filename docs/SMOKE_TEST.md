@@ -77,7 +77,18 @@ Tick each box; anything that fails blocks the release or goes in the release not
 - [ ] Overview: start, stop, restart and delete work, including deleting the service from the compose file. The "open terminal" and "open in Docker Desktop" buttons go to the right container.
 - [ ] Logs: following, search and auto-scroll work.
 - [ ] Metrics: the graphs update.
-- [ ] Variables: editing a value recreates the container, and the drawer stays on the new container. The show-values toggle and copy work.
+- [ ] Variables on `loose`: editing a value recreates the container, and the drawer stays on the new container. The show-values toggle and copy work.
+- [ ] Variables on `db` (a Compose service): Edit shows `environment:` of db in `compose.yaml`, with `POSTGRES_PASSWORD`. The image's variables (`PATH`, `PG_*`) are listed below as not editable here.
+- [ ] Change `POSTGRES_PASSWORD`, add `TZ=UTC`, and Save. The confirmation highlights only those lines. After saving:
+  - `compose.yaml` changed only on those lines, and `compose.yaml.bak` exists.
+  - The `db` node is marked as changed, and the Variables tab says the changes aren't deployed yet.
+  - Deploy (in the tab, or "Deploy changes" on the canvas) recreates only `db`. The drawer stays open on the new container, and Variables shows the new values.
+- [ ] Remove `TZ` and save: the file is back to how it was.
+- [ ] Variables on `cache` (no `environment:`): add `FOO=bar` and save. `environment:` is added under `cache` in the file's indentation.
+- [ ] In a text editor, change `db` to list style (`- POSTGRES_PASSWORD=secret`) and add `- PGUSER=${USER:-me}`. Editing another variable keeps the list style and leaves `${USER:-me}` as written. A value with a single `$` shows the `$$` hint.
+- [ ] Start editing, change `compose.yaml` in a text editor, then save in the extension: it says the file changed on disk. "Reload and re-apply" keeps your edits, and saving again works.
+- [ ] Enter a value Compose rejects (e.g. `${`) and save: an error is shown and `compose.yaml` is left as it was.
+- [ ] Rename `compose.yaml` while the project runs, then Edit in Variables: the tab explains it can't open the file, instead of showing an error dialog. Rename it back.
 - [ ] The Networking and Volumes tabs show the right data.
 
 ## Database tab

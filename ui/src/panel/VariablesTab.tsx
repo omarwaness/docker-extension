@@ -27,7 +27,9 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { ddClient, errorMessage, recreateContainer } from '../api/docker';
 import { parseEnv, type EnvVar } from '../model/recreate';
+import { composeServiceOf } from '../model/projects';
 import { COMPOSE_SERVICE_LABEL } from '../model/types';
+import { ComposeEnvEditor } from './ComposeEnvEditor';
 import type { TabProps } from './ServicePanel';
 
 const MASK = '••••••••';
@@ -49,7 +51,7 @@ function rowErrors(rows: EnvVar[]): Record<number, string> {
   return errors;
 }
 
-export function VariablesTab({ container, inspect, onReplaced }: TabProps) {
+export function VariablesTab({ container, inspect, onReplaced, compose }: TabProps) {
   // Values are hidden by default: env vars often hold passwords and tokens.
   const [reveal, setReveal] = useState(false);
   const [draft, setDraft] = useState<EnvVar[] | null>(null); // non-null while editing
@@ -57,10 +59,14 @@ export function VariablesTab({ container, inspect, onReplaced }: TabProps) {
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [composeEditing, setComposeEditing] = useState(false);
 
   const vars = sortByKey(parseEnv(inspect.Config.Env));
-  // A compose service gets its variables from the compose file; the next `up` would undo an edit here.
+  // A compose service gets its variables from the compose file: edits go there (the next `up` would undo an edit
+  // to the container), and reach the container when the project is deployed.
   const composeService = !!container.Labels?.[COMPOSE_SERVICE_LABEL];
+  const target = composeService ? composeServiceOf(container) : null;
+  const editable = !composeService || !!target;
 
   const copy = async (text: string) => {
     await navigator.clipboard.writeText(text);
@@ -69,7 +75,8 @@ export function VariablesTab({ container, inspect, onReplaced }: TabProps) {
 
   const startEditing = () => {
     setError(null);
-    setDraft(vars);
+    if (composeService) setComposeEditing(true);
+    else setDraft(vars);
   };
 
   const save = async () => {
@@ -93,6 +100,21 @@ export function VariablesTab({ container, inspect, onReplaced }: TabProps) {
       setProgress(null);
     }
   };
+
+  // ── Editing a compose service's file ─────────────────────────────────────────
+  if (composeEditing && target) {
+    return (
+      <ComposeEnvEditor
+        target={target}
+        running={vars}
+        onCancel={() => setComposeEditing(false)}
+        onSaved={() => {
+          setComposeEditing(false);
+          compose?.onSaved();
+        }}
+      />
+    );
+  }
 
   // ── Editing ──────────────────────────────────────────────────────────────────
   if (draft) {
@@ -193,17 +215,32 @@ export function VariablesTab({ container, inspect, onReplaced }: TabProps) {
   }
 
   // ── Viewing ──────────────────────────────────────────────────────────────────
-  const editButton = !composeService && (
+  const editButton = editable && (
     <Button size="small" variant="outlined" startIcon={<EditOutlinedIcon />} onClick={startEditing}>
       Edit
     </Button>
   );
 
+  // Saved to the compose file but not deployed yet: the container still has the old variables.
+  const notDeployed = compose?.pending === 'changed' && (
+    <Alert
+      severity="warning"
+      action={
+        <Button color="inherit" size="small" disabled={compose.deploying} onClick={compose.onDeploy}>
+          {compose.deploying ? 'Deploying…' : 'Deploy'}
+        </Button>
+      }
+    >
+      The compose file has changes this container doesn't have yet. Deploy them to apply them.
+    </Alert>
+  );
+
   if (vars.length === 0) {
     return (
       <Stack spacing={1.5} alignItems="center" sx={{ m: 'auto' }}>
+        {notDeployed}
         <Typography color="text.secondary">No environment variables.</Typography>
-        {!composeService && (
+        {editable && (
           <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={startEditing}>
             Add variable
           </Button>
@@ -214,6 +251,7 @@ export function VariablesTab({ container, inspect, onReplaced }: TabProps) {
 
   return (
     <Stack sx={{ p: 2 }} spacing={1}>
+      {notDeployed}
       <Stack direction="row" alignItems="center">
         <FormControlLabel
           control={<Switch size="small" checked={reveal} onChange={(e) => setReveal(e.target.checked)} />}
@@ -252,9 +290,11 @@ export function VariablesTab({ container, inspect, onReplaced }: TabProps) {
         </TableBody>
       </Table>
       <Typography variant="caption" color="text.secondary">
-        {composeService
-          ? 'Set in the compose file. Edit it there, then recreate the project. Includes variables set by the image.'
-          : 'Includes variables set by the image. Saving changes recreates the container.'}
+        {!composeService
+          ? 'Includes variables set by the image. Saving changes recreates the container.'
+          : target
+            ? 'Includes variables set by the image. Saving changes the compose file; the container changes when you deploy.'
+            : 'Set in the compose file. Edit it there, then recreate the project. Includes variables set by the image.'}
       </Typography>
     </Stack>
   );

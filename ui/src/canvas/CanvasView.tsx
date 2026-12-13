@@ -30,7 +30,7 @@ export function CanvasView({ project, selection, pendingState, topRight }: Canva
         topRight={topRight}
       />
       {/* Overlays the canvas rather than shrinking it, so the canvas viewport never jumps. */}
-      <Slide direction="left" in={!!selection.selected} mountOnEnter unmountOnExit>
+      <Slide direction="left" in={selection.open} mountOnEnter unmountOnExit>
         <Box
           sx={{
             position: 'absolute',
@@ -47,6 +47,17 @@ export function CanvasView({ project, selection, pendingState, topRight }: Canva
               container={selection.shown}
               onClose={selection.clearSelection}
               onReplaced={selection.onReplaced}
+              replacing={selection.replacing}
+              compose={
+                pendingState.pending
+                  ? {
+                      pending: pendingState.pending.byNode.get(selection.shown.Id),
+                      deploying: pendingState.deploying,
+                      onSaved: pendingState.reload,
+                      onDeploy: () => void pendingState.deploy(),
+                    }
+                  : undefined
+              }
             />
           )}
         </Box>

@@ -94,6 +94,21 @@ the way.
 
 If any step fails, the copy is removed and the old container is restored.
 
+**Editing a Compose service's variables** (`panel/ComposeEnvEditor.tsx`, `model/composeEnv.ts`). Recreating the
+container would be undone by the next `docker compose up`, so the edit goes to the compose file instead:
+
+1. Every file the project runs with is read through `composefile`. The one edited is the last that sets
+   `environment:` for the service, so no later `-f` file overrides it; else the one that defines the service.
+2. `editServiceEnv` edits that service's `environment:` as text, in the file's style (map or list). It checks the
+   result against the same edit made with the `yaml` Document API, and reformats only if the text edit doesn't
+   match. `${...}` values are kept as written.
+3. `saveComposeFile` writes it (refused if the file changed on disk since it was read) and runs `compose config
+   --quiet`; if Compose rejects the file, the original is put back.
+4. The container is not touched. The new config hash marks the service as changed, and Deploy recreates it. During
+   the deploy the drawer follows the new container (`useSelection`'s `follow`).
+
+Variables from the image, an `env_file` or another compose file are listed but not editable here.
+
 **Database viewer.** It runs the database's own client inside its container: `psql --csv`, `mysql`/`mariadb
 --batch`, `redis-cli` with Lua, and `mongosh --json=relaxed`. The engine is detected from the image name, and
 credentials come from the container's environment (`POSTGRES_*`, `MYSQL_*`/`MARIADB_*`,

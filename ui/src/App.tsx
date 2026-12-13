@@ -8,6 +8,7 @@ import { usePendingChanges } from './hooks/usePendingChanges';
 import { useProjects } from './hooks/useProjects';
 import { useSelection } from './hooks/useSelection';
 import type { Project } from './model/projects';
+import { deployFollowing } from './model/follow';
 import { AddProjectButton } from './projects/AddProjectButton';
 import { NotRunning } from './projects/NotRunning';
 import { ProjectsHeader, useShowSystem } from './projects/ProjectsHeader';
@@ -47,7 +48,24 @@ export function App() {
   }, [clearSelection]);
 
   // What the compose files define that isn't deployed yet: faded nodes and a Deploy button on the canvas.
-  const pendingState = usePendingChanges(project);
+  const basePending = usePendingChanges(project);
+  // A deploy that recreates the selected container keeps its panel open on the new one.
+  const pendingState = {
+    ...basePending,
+    deploy: async () => {
+      let ok = false;
+      await deployFollowing({
+        selected: selection.selected,
+        containers: project?.containers ?? [],
+        pending: basePending.pending,
+        deploying: basePending.deploying,
+        deploy: async () => (ok = await basePending.deploy()),
+        follow: selection.follow,
+        unfollow: selection.unfollow,
+      });
+      return ok;
+    },
+  };
   const projectActions = useProjectAction(project, {
     onDeleted: (id) => {
       remove(id);

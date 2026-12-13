@@ -3,6 +3,7 @@ import { Alert, Box, CircularProgress, IconButton, Stack, Tab, Tabs, Tooltip, Ty
 import CloseIcon from '@mui/icons-material/Close';
 import { errorMessage, inspectContainer } from '../api/docker';
 import { detectDb } from '../api/db';
+import type { PendingKind } from '../model/pending';
 import { COMPOSE_SERVICE_LABEL, type ContainerInfo, type ContainerInspect } from '../model/types';
 import { containerName } from '../model/projects';
 import { OverviewTab } from './OverviewTab';
@@ -31,11 +32,15 @@ interface ServicePanelProps {
   onClose: () => void;
   /** The container was replaced by a new one (e.g. recreated with new variables); the panel should follow it. */
   onReplaced: (newId: string) => void;
+  /** For a compose project's container: its pending state, and how to reload and deploy it. */
+  compose?: ComposeTabState;
+  /** The container is gone and a deploy is creating its replacement: show that instead of its tabs. */
+  replacing?: boolean;
 }
 
 /** Right-hand details panel for one container. Only the active tab is mounted, so log
  * streams and stats polling stop as soon as their tab or the panel closes. */
-export function ServicePanel({ container, onClose, onReplaced }: ServicePanelProps) {
+export function ServicePanel({ container, onClose, onReplaced, compose, replacing }: ServicePanelProps) {
   const [tab, setTab] = useState<TabName>('Overview');
   const [inspect, setInspect] = useState<ContainerInspect>();
   const [error, setError] = useState<string>();
@@ -71,12 +76,19 @@ export function ServicePanel({ container, onClose, onReplaced }: ServicePanelPro
   }, [onClose]);
 
   let body: JSX.Element;
-  if (error && !inspect) {
+  if (replacing) {
+    body = (
+      <Stack spacing={1.5} alignItems="center" sx={{ m: 'auto' }}>
+        <CircularProgress size={24} />
+        <Typography color="text.secondary">Deploying: {title} is being recreated…</Typography>
+      </Stack>
+    );
+  } else if (error && !inspect) {
     body = <Alert severity="error" sx={{ m: 2 }}>Could not inspect container: {error}</Alert>;
   } else if (!inspect) {
     body = <CircularProgress sx={{ m: 'auto' }} />;
   } else {
-    const props = { container, inspect, name, onReplaced };
+    const props = { container, inspect, name, onReplaced, compose };
     body = {
       Overview: <OverviewTab {...props} />,
       Logs: <LogsTab {...props} />,
@@ -149,4 +161,16 @@ export interface TabProps {
   inspect: ContainerInspect;
   name: string;
   onReplaced: (newId: string) => void;
+  compose?: ComposeTabState;
+}
+
+/** What a tab needs to know about the container's compose project. */
+export interface ComposeTabState {
+  /** How the container differs from the compose files, if it does. */
+  pending?: PendingKind;
+  deploying: boolean;
+  /** The compose files were saved: compare them with the containers again. */
+  onSaved: () => void;
+  /** Deploys the project's pending changes. */
+  onDeploy: () => void;
 }
