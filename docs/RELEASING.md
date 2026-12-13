@@ -37,10 +37,16 @@ The version is recorded in three places; keep them in step:
    - `com.docker.extension.categories`: at most two, from Docker's list (currently
      `container-orchestration,database`).
    - `com.docker.extension.changelog`: HTML, the notes for this version only.
+
+   **Never write `$` in label text.** Docker substitutes `$NAME` and `${...}` in Dockerfile labels, so a literal
+   `${VAR}` in the changelog breaks the build (`unsupported modifier … in substitution`) or silently disappears.
+   Reword it instead, e.g. "references to other variables".
 3. **Update [CHANGELOG.md](../CHANGELOG.md):** move "Unreleased" under the new version and date, and paste the same
    notes into the `changelog` label.
 4. **Bump the version** in `ui/package.json`.
-5. **Build, install and run the [smoke test](./SMOKE_TEST.md)** on the image you are about to publish:
+5. **Build, install and run the [smoke test](./SMOKE_TEST.md)** on the image you are about to publish. Do this
+   before opening the release PR: the tests and the UI build don't read the Dockerfile, so building the image is
+   the only check on the labels.
 
    ```shell
    make update-extension
@@ -50,13 +56,19 @@ The version is recorded in three places; keep them in step:
    `validate` checks `metadata.json` and the required labels, and that the icon and link URLs load. So push
    `logo.svg` and `CHANGELOG.md` to `main` first, and keep the repository public. Locally it also flags the
    `latest` tag and a single-platform image; the push in step 7 fixes both.
-6. **Commit, tag and push:**
+6. **Commit, merge, then tag.** `main` only takes changes through a pull request, so commit on a branch, open a
+   PR and merge it. Then tag the merged commit on `main`:
 
    ```shell
+   git checkout -b release-X.Y.Z
    git commit -am "Release vX.Y.Z"
+   git push -u origin release-X.Y.Z    # open a PR and merge it
+   git checkout main && git pull
    git tag -a vX.Y.Z -m "vX.Y.Z"
-   git push && git push --tags
+   git push origin vX.Y.Z
    ```
+
+   Version tags can't be moved or deleted (a ruleset protects `v*`), so tag only after the image builds.
 
 7. **Publish the multi-arch image** (linux/amd64 and linux/arm64). The Makefile refuses to overwrite an existing
    tag:
@@ -89,9 +101,17 @@ The version is recorded in three places; keep them in step:
 After the first release you don't submit again. For each new version:
 
 1. Bump the version in `ui/package.json`, and move "Unreleased" in [CHANGELOG.md](../CHANGELOG.md) under the new
-   version, with the same notes in the `changelog` label.
-2. Commit, tag (`vX.Y.Z`) and push, as in the checklist.
-3. Publish the image and move `latest`:
+   version, with the same notes in the `changelog` label (no `$` in it).
+2. Build the image and check it before opening the release PR:
+
+   ```shell
+   make update-extension
+   docker extension validate omarwaness/open-canvas:latest
+   ```
+
+   Only the `latest` tag and single-platform errors are expected here.
+3. Merge the release PR, then tag `vX.Y.Z` on `main`, as in the checklist.
+4. Publish the image and move `latest`:
 
    ```shell
    make push-extension TAG=X.Y.Z
