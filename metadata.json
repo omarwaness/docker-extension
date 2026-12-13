@@ -17,7 +17,7 @@
   },
   "ui": {
     "dashboard-tab": {
-      "title": "Pierview",
+      "title": "Open Canvas",
       "src": "index.html",
       "root": "ui"
     }
