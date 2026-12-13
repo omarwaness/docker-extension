@@ -6,6 +6,14 @@ releases are made.
 
 ## [Unreleased]
 
+### Added
+
+- **Edit a Compose service's variables** ([#13](https://github.com/omarwaness/docker-extension/issues/13)). In the
+  details drawer's Variables tab, Edit on a Compose service now changes the service's `environment:` in its compose
+  file, keeping the file's formatting and map or list style, and leaving `${...}` values as written. The service is
+  then marked as changed on the canvas, and Deploy applies it; the drawer stays open on the new container. Saving is
+  refused if the file changed on disk, and the previous version is kept as `.bak`.
+
 ## [1.0.0] - 2026-12-13
 
 First release.

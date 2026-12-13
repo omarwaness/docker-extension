@@ -111,6 +111,17 @@ export const dirname = (path: string) => path.replace(/[\\/][^\\/]*$/, '') || pa
 /** Shell-quotes a path only when it needs it. */
 export const quote = (s: string) => (/^[\w./:\\-]+$/.test(s) ? s : `"${s}"`);
 
+/** The compose service a container runs, when its project's files are known (so the service can be edited in them). */
+export function composeServiceOf(container: ContainerInfo) {
+  const labels = container.Labels ?? {};
+  const project = labels[COMPOSE_PROJECT_LABEL];
+  const service = labels[COMPOSE_SERVICE_LABEL];
+  const configFiles = (labels[COMPOSE_CONFIG_FILES_LABEL] ?? '').split(',').map((f) => f.trim()).filter(Boolean);
+  // Extensions' own backends are compose projects too, but not the user's to edit.
+  if (!project || !service || configFiles.length === 0 || project.endsWith('-desktop-extension')) return null;
+  return { project, service, configFiles };
+}
+
 /** The compose files a project was last run with. */
 export const configFileList = (p: Project): string[] =>
   p.configFiles?.split(',').map((f) => f.trim()).filter(Boolean) ?? [];

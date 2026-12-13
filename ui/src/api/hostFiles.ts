@@ -1,4 +1,4 @@
-import { ddClient } from './docker';
+import { ddClient, errorMessage } from './docker';
 
 /**
  * Reads and writes files on the user's machine through the `composefile` host binary that ships with the
@@ -58,3 +58,6 @@ export async function writeHostFile(path: string, content: string, expectedSha25
     throw err;
   }
 }
+
+/** Whether `err` is `writeHostFile` refusing because the file changed on disk since it was read. */
+export const isChangedOnDiskError = (err: unknown) => /changed on disk/i.test(errorMessage(err));
